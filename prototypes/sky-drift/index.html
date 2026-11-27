@@ -23,9 +23,11 @@
 <script src="config.js"></script>
 <script>
 'use strict';
-// Sky Drift: the car drives itself along an endless road in the sky; the player only holds to
-// drift into the coming bend and lets go to straighten. Drifting grows a combo that is banked
-// when the chain ends and lost if the car falls.
+// Sky Drift: the car drives itself along an endless, almost straight-free road of bends in the
+// sky. The player only drifts: hold the left side to slide left, the right side to slide right,
+// let go and the car grips and straightens. Drifting grows a combo multiplier that lives while
+// you keep drifting (a short grace between bends) and resets when you stop; a release lined up
+// with the bend's exit is a "perfect" and adds a step at once. Off the edge, the run ends.
 
 // ---- Built to be checked ----------------------------------------------------------------
 const params = new URLSearchParams(location.search);
@@ -35,7 +37,7 @@ let W = 1280, H = 720, VS = 1;  // logical HUD size: the shorter side of the win
 const PIXEL = false;
 const FONT = "'Avenir Next', 'Montserrat', 'Segoe UI', 'Helvetica Neue', system-ui, sans-serif";
 const TITLE = 'Sky Drift';
-const CONTROLS = ['Basılı tut (dokun ya da Space): drift', 'Bırak: araba düzelir', 'P: duraklat  ·  M: ses'];
+const CONTROLS = ['Sola basılı tut: sola kay  ·  Sağa basılı tut: sağa kay', 'Ekranın sol / sağ yarısı ya da ← → tuşları', 'Bırak: araba düzelir  ·  P: duraklat  ·  M: ses'];
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap'; // a headless shot or check: 3D draws cheap; players never see it
 let seed;
@@ -65,8 +67,9 @@ const speedAt = s => Math.min(tune.car_speed_max, tune.car_speed_start + tune.sp
 const difficultyAt = s => clamp((s - tune.difficulty_start) / (tune.difficulty_full - tune.difficulty_start), 0, 1);
 const hillY = i => tune.hill_height * Math.sin(i / tune.hill_period * Math.PI * 2);
 const reducedMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-function loadBest() { try { return Number(localStorage.getItem('skydrift.best')) || 0; } catch (e) { return 0; } }
-function saveBest(v) { try { localStorage.setItem('skydrift.best', String(v)); } catch (e) { /* private window */ } }
+function loadNum(k) { try { return Number(localStorage.getItem(k)) || 0; } catch (e) { return 0; } }
+function saveNum(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { /* private window */ } }
+const loadBest = () => loadNum('skydrift.best'), saveBest = v => saveNum('skydrift.best', v);
 
 // ---- Palette: pastel sky, graphite road, coral car, mint combo ------------------------------
 const PAL = {
@@ -147,7 +150,7 @@ function panel(x, y, w, h) {
 }
 
 // ---- Input: keys by position (event.code), OS key repeat ignored; touch or mouse = hold ------
-const down = new Set(), hit = new Set(), pointers = new Set();
+const down = new Set(), hit = new Set(), pointerSide = new Map();
 const pressed = code => hit.has(code); // true for one step after the key goes down
 addEventListener('keydown', e => {
   startAudio();
@@ -159,15 +162,31 @@ canvas.addEventListener('pointerdown', e => {
   startAudio(); e.preventDefault();
   const b = buttonAt(e.clientX / VS, e.clientY / VS);
   if (b) { hit.add(b); return; }
-  pointers.add(e.pointerId); down.add('Pointer'); hit.add('Pointer');
+  const code = e.clientX / VS < W / 2 ? 'PointerL' : 'PointerR'; // the half of the screen picks the side
+  pointerSide.set(e.pointerId, code); down.add(code); hit.add(code); hit.add('Pointer');
 });
-function pointerUp(e) { pointers.delete(e.pointerId); if (!pointers.size) down.delete('Pointer'); }
+function pointerUp(e) {
+  const code = pointerSide.get(e.pointerId); pointerSide.delete(e.pointerId);
+  if (code && ![...pointerSide.values()].includes(code)) down.delete(code);
+}
 addEventListener('pointerup', pointerUp); addEventListener('pointercancel', pointerUp);
 canvas.addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('blur', () => { down.clear(); pointers.clear(); });
+addEventListener('blur', () => { down.clear(); pointerSide.clear(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && scene === 'play') scene = 'pause'; });
-const holdInput = () => down.has('Space') || down.has('Pointer');
-const tapInput = () => pressed('Space') || pressed('Enter') || pressed('Pointer');
+// Left inputs slide the car toward screen-left (+1 in the road's turn sign), right inputs toward screen-right (-1).
+const SIDE = { ArrowLeft: 1, KeyA: 1, PointerL: 1, ArrowRight: -1, KeyD: -1, PointerR: -1 };
+const pressOrder = {}; let stepCount = 0;
+/** The side held now: the most recently pressed of the held inputs, 0 when none. */
+function holdSide() {
+  let best = 0, at = -1;
+  for (const code in SIDE) {
+    if (!down.has(code)) { delete pressOrder[code]; continue; }
+    if (!(code in pressOrder)) pressOrder[code] = stepCount;
+    if (pressOrder[code] > at) { at = pressOrder[code]; best = SIDE[code]; }
+  }
+  return best;
+}
+const tapInput = () => pressed('Space') || pressed('Enter') || pressed('Pointer') || pressed('ArrowLeft') || pressed('ArrowRight');
 /** The round buttons at the top right, in HUD units. */
 function buttons() {
   const list = [{ code: 'KeyM', x: W - 52, y: 52 }];
@@ -249,22 +268,23 @@ function fallSound() {
 let road, gen, chunks = [];
 function newRoad() {
   road = { n: 0, x: [], y: [], z: [], h: [], k: [], w: [], br: [], arcs: [], grid: new Map() };
-  gen = { x: 0, z: 0, h: 0, w: tune.road_width, intro: introChunks() };
+  gen = { x: 0, z: 0, h: 0, w: tune.road_width, lastDir: 1, intro: introChunks() };
 }
-/** The fixed first ~350 m, laid out for the brief's First minute. */
+/** The fixed first stretch, laid out for the brief's First minute: a short run-up, then bends
+ *  one after another with almost no straight between them, a long S, and a narrow bridge of bends. */
 function introChunks() {
   const w = tune.road_width, bw = tune.bridge_width;
   return [
-    [{ len: 80, w }],
-    [{ ang: 60, dir: -1, w }, { len: 60, w }],
-    [{ ang: 50, dir: 1, w }, { len: 14, w }, { ang: 50, dir: 1, w }, { len: 60, w }],
-    [{ ang: 90, dir: -1, w }, { len: 8, w }, { ang: 90, dir: 1, w }, { len: 45, w }],
-    [{ len: 8, w: bw, br: 1 }, { len: 46, w: bw, br: 1 }, { len: 8, w, br: 0 }, { len: 30, w }],
+    [{ len: 45, w }],
+    [{ ang: 60, dir: -1, w }, { len: 14, w }],
+    [{ ang: 70, dir: 1, w }, { len: 10, w }],
+    [{ ang: 90, dir: -1, w }, { len: 4, w }, { ang: 90, dir: 1, w }, { len: 6, w }],
+    [{ ang: 50, dir: 1, w }, { len: 5, w }, { ang: 60, dir: -1, w: bw, br: 1 }, { len: 3, w: bw, br: 1 }, { ang: 60, dir: 1, w: bw, br: 1 }, { len: 6, w: bw, br: 1 }, { len: 6, w }],
   ];
 }
 /** Lays ops out from the end of the road without committing them. */
 function simulate(ops) {
-  let x = gen.x, z = gen.z, h = gen.h, w = gen.w, i = road.n, maxH = 0;
+  let x = gen.x, z = gen.z, h = gen.h, w = gen.w, i = road.n, maxH = 0, lastDir = gen.lastDir;
   const out = [];
   for (const op of ops) {
     if (op.len) {
@@ -274,9 +294,9 @@ function simulate(ops) {
         x += Math.sin(h); z += Math.cos(h); i++;
       }
     } else {
-      let rem = op.ang * Math.PI / 180, first = true;
+      let rem = op.ang * Math.PI / 180, first = true; lastDir = op.dir;
       while (rem > 1e-4) {
-        const kk = Math.min(tune.drift_turn / speedAt(i), rem), k = op.dir * kk;
+        const kk = Math.min((op.ks || 1) * tune.drift_turn / speedAt(i), rem), k = op.dir * kk; // ks < 1: a sweeper you feather
         w = toward(w, op.w, tune.width_taper);
         out.push({ x, z, h, k, w, br: op.br ? 1 : 0, arc: first ? op.dir : 0 }); first = false;
         const hm = h + k * 0.5; x += Math.sin(hm); z += Math.cos(hm); h += k; rem -= kk; i++;
@@ -284,7 +304,7 @@ function simulate(ops) {
       }
     }
   }
-  return { out, x, z, h, w, maxH };
+  return { out, x, z, h, w, maxH, lastDir };
 }
 function collides(res) { // would this chunk run into older road?
   if (res.maxH > tune.max_heading) return true;
@@ -302,35 +322,34 @@ function collides(res) { // would this chunk run into older road?
   }
   return false;
 }
-/** One random chunk, harder the further along the road it starts. */
+/** One random chunk of bends, harder the further along the road it starts. Bends follow each
+ *  other with only a short link between them (link_time_easy to link_time_hard at this speed). */
 function randomChunk(type, dir) {
   const s = road.n, d = difficultyAt(s), v = speedAt(s);
-  const gap = Math.max(6, Math.round(v * lerp(tune.gap_time_easy, tune.gap_time_hard, d)));
+  const link = () => Math.max(2, Math.round(v * lerp(tune.link_time_easy, tune.link_time_hard, d) * (0.6 + rng() * 0.8)));
   const w = lerp(tune.road_width, tune.road_width_hard, d), bw = lerp(tune.bridge_width, tune.bridge_width_hard, d);
   const amax = lerp(tune.corner_max_easy, tune.corner_max_hard, d), amin = tune.corner_min;
   const ang = (lo = amin, hi = amax) => Math.round(lerp(lo, Math.max(lo, hi), rng()));
   switch (type) {
-    case 'corner': return [{ ang: ang(), dir, w }, { len: gap, w }];
-    case 'double': return [{ ang: ang(40, Math.min(amax, 80)), dir, w }, { len: Math.max(6, Math.round(gap * 0.5)), w },
-      { ang: ang(40, Math.min(amax, 80)), dir, w }, { len: gap, w }];
-    case 's': { const a = ang(40, Math.min(amax, 110));
-      return [{ ang: a, dir, w }, { len: Math.round(lerp(10, 5, d)), w }, { ang: ang(40, Math.min(amax, 110)), dir: -dir, w }, { len: gap, w }]; }
-    case 'hairpin': return [{ ang: Math.round(lerp(150, 180, rng())), dir, w }, { len: gap, w }];
-    case 'bridge': {
-      const mid = d > 0.5 && rng() < 0.5 ? { ang: ang(30, 70), dir, w: bw, br: 1 } : { len: 20 + Math.round(rng() * 20), w: bw, br: 1 };
-      return [{ len: 8, w: bw, br: 1 }, mid, { len: 18 + Math.round(rng() * 22), w: bw, br: 1 }, { len: 8, w }, { len: gap, w }];
-    }
-    default: return [{ len: Math.round(gap * 1.6), w }];
+    case 'corner': return [{ ang: ang(), dir, w }, { len: link(), w }];
+    case 's': return [{ ang: ang(40, Math.min(amax, 110)), dir, w }, { len: link(), w }, { ang: ang(40, Math.min(amax, 110)), dir: -dir, w }, { len: link(), w }];
+    case 'same': return [{ ang: ang(40, 80), dir, w }, { len: link() + 3, w }, { ang: ang(40, 80), dir, w }, { len: link(), w }];
+    case 'sweep': return [{ ang: ang(50, 100), dir, w, ks: tune.sweep_scale }, { len: link(), w }];
+    case 'hairpin': return [{ ang: Math.round(lerp(150, 180, rng())), dir, w }, { len: link(), w }];
+    case 'bridge': return [{ len: 5, w: bw, br: 1 }, { ang: ang(35, 75), dir, w: bw, br: 1 }, { len: link(), w: bw, br: 1 },
+      { ang: ang(35, 75), dir: -dir, w: bw, br: 1 }, { len: 5, w: bw, br: 1 }, { len: 4, w }];
+    default: return [{ len: 12, w }];
   }
 }
 function pickChunk() {
   const d = difficultyAt(road.n);
-  const opts = [['corner', 1], ['double', 0.5], ['s', 0.5 + 0.6 * d], ['bridge', 0.25 + 0.35 * d],
-    ['hairpin', d > 0.2 ? 0.1 + 0.35 * d : 0], ['straight', 0.25 * (1 - d)]];
+  const opts = [['corner', 1], ['s', 1 + 0.6 * d], ['same', 0.2 + 0.4 * d], ['sweep', 0.15 + 0.3 * d],
+    ['bridge', 0.25 + 0.35 * d], ['hairpin', d > 0.2 ? 0.1 + 0.35 * d : 0]];
   let r = rng() * opts.reduce((a, o) => a + o[1], 0);
   let type = 'corner'; for (const [t, wgt] of opts) { if ((r -= wgt) < 0) { type = t; break; } }
-  let dir = rng() < 0.5 ? 1 : -1;
-  if (Math.abs(gen.h) > 0.5 && rng() < 0.8) dir = -Math.sign(gen.h); // lean back toward the road's first direction
+  // bends mostly swap sides; the road leans back when it has turned far from its first direction
+  let dir = rng() < 0.72 ? -gen.lastDir : gen.lastDir;
+  if (Math.abs(gen.h) > 1.0 && rng() < 0.85) dir = -Math.sign(gen.h);
   return { type, dir };
 }
 function buildNextChunk() {
@@ -338,7 +357,7 @@ function buildNextChunk() {
   if (gen.intro.length) res = simulate(gen.intro.shift());
   else {
     const { type, dir } = pickChunk();
-    const tries = [[type, dir], [type, -dir], ['corner', -Math.sign(gen.h) || 1], ['straight', 1]];
+    const tries = [[type, dir], [type, -dir], ['corner', -Math.sign(gen.h) || 1], ['corner', Math.sign(gen.h) || 1], ['straight', 1]];
     for (const [t, dd] of tries) { res = simulate(randomChunk(t, dd)); if (!collides(res)) break; }
   }
   const start = road.n;
@@ -350,9 +369,10 @@ function buildNextChunk() {
     if (i % 2 === 0) { const key = Math.floor(p.x / 16) + ',' + Math.floor(p.z / 16); (road.grid.get(key) || road.grid.set(key, []).get(key)).push(i); }
     road.n++;
   }
-  gen.x = res.x; gen.z = res.z; gen.h = res.h; gen.w = res.w;
+  gen.x = res.x; gen.z = res.z; gen.h = res.h; gen.w = res.w; gen.lastDir = res.lastDir;
   // the tail sample needs one more point ahead to close its segment; the next chunk provides it
   if (start > 0) buildChunkMesh(start - 1, road.n - 1); else buildChunkMesh(0, road.n - 1);
+  placeBestMark(start, road.n - 1);
 }
 function ensureRoad() {
   const ci = state.car.i;
@@ -427,6 +447,22 @@ function buildChunkMesh(a, b, R = road, parent = world, list = chunks) {
   group.add(new THREE.Mesh(geo, roadMat));
   parent.add(group); list.push({ group, geo, end: b });
   return group;
+}
+
+/** A coral line across the road where your longest run fell: the distance to beat. */
+const markGeo = new THREE.PlaneGeometry(1, 1.2); markGeo.rotateX(-Math.PI / 2);
+const markMat = new THREE.MeshBasicMaterial({ color: 0xff7a6b, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const flagGeo = new THREE.ConeGeometry(0.35, 2.4, 5); flagGeo.translate(0, 1.2, 0);
+function placeBestMark(a, b) {
+  const i = Math.round(bestDist);
+  if (bestDist < 60 || i < a || i >= b || !chunks.length) return;
+  const g = chunks[chunks.length - 1].group, hw = road.w[i] / 2;
+  const m = new THREE.Mesh(markGeo, markMat); m.position.set(road.x[i], road.y[i] + 0.06, road.z[i]); m.rotation.y = road.h[i]; m.scale.x = road.w[i];
+  g.add(m);
+  for (const sd of [-1, 1]) {
+    const f = new THREE.Mesh(flagGeo, markMat);
+    f.position.set(road.x[i] + Math.cos(road.h[i]) * sd * (hw + 0.3), road.y[i], road.z[i] - Math.sin(road.h[i]) * sd * (hw + 0.3)); g.add(f);
+  }
 }
 
 // ---- Figures: the car, clouds, smoke, trail -----------------------------------------------
@@ -509,7 +545,7 @@ function puff(x, y, z, color, s0, s1, life, a, vy = 0.8) {
 }
 
 // ---- Scenes ---------------------------------------------------------------------------------
-let scene, state, best = loadBest();
+let scene, state, best = loadBest(), bestDist = loadNum('skydrift.bestDist');
 const cam = { h: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), ppos: new THREE.Vector3(), plook: new THREE.Vector3() };
 function reset() {
   seed = Number(params.get('seed')) || CONFIG.seed; vseed = 7;
@@ -517,7 +553,8 @@ function reset() {
   newRoad();
   state = {
     t: 0, score: 0, banked: 0, gained: '', needRelease: true, hint: 0, hintT: 0, drifts: 0, newBest: false, overT: 0,
-    car: { x: 0, y: 0, z: 0, h: 0, i: 2, s: 2, v: tune.car_speed_start, turn: 0, slip: 0, dir: 1, holding: false, alive: true,
+    perfects: 0, passedBest: false, driftScore: 0, bestCombo: 1, guided: 0,
+    car: { x: 0, y: 0, z: 0, h: 0, i: 2, s: 2, v: tune.car_speed_start, turn: 0, slip: 0, dir: 1, holdT: 0, bendT: 0, holding: false, alive: true,
       vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, fallT: 0, spin: [0, 0, 0], edge: false, prev: null, yaw: 0, lat: 0 },
     chain: { active: false, time: 0, mult: 1, pts: 0, grace: 0, drifts: 0 },
     popups: [],
@@ -538,25 +575,28 @@ function placeCloud(cl, i) { // around the road ahead, mostly far below it, a fe
   cl.g.position.set(road.x[i] + Math.cos(road.h[i]) * lat, y, road.z[i] - Math.sin(road.h[i]) * lat);
   cl.g.scale.setScalar(s); cl.g.rotation.y = vrng() * 6.28; cl.drift = 0.3 + vrng() * 0.6;
 }
-/** The drift direction for a hold that starts now: the bend the car is in, or the next one. */
-function chooseDir() {
-  const c = state.car, look = Math.max(2, Math.round(c.v * 0.15));
-  for (let i = c.i + look; i < Math.min(road.n, c.i + 400); i++) if (road.k[i] !== 0) return Math.sign(road.k[i]);
-  return 1;
+/** The next bend ahead that the car is not already drifting through: its side and distance. */
+function nextBendDir() {
+  const c = state.car; let i = c.i + Math.max(2, Math.round(c.v * 0.12));
+  if (c.holding) while (i < road.n && Math.sign(road.k[i]) === c.dir) i++;
+  for (; i < Math.min(road.n, c.i + 300); i++) if (road.k[i] !== 0) return { dir: Math.sign(road.k[i]), dist: i - c.i };
+  return { dir: 0, dist: 1e9 };
 }
 function popup(textStr, color, x, y, z, big = false) {
   state.popups.push({ text: textStr, color, x, y, z, t: 0, life: big ? 1.4 : 1.0, big });
   if (state.popups.length > 8) state.popups.shift();
 }
-function bankChain() {
-  const ch = state.chain, pts = Math.round(ch.pts);
-  state.banked += pts; ch.active = false;
-  const c = state.car; popup(`+${pts}`, cssColor(comboColor(ch.mult)), c.x, c.y + 2, c.z, true);
-  bankSound(ch.mult); events.push({ type: 'bank', pts, mult: ch.mult });
-  if (state.hint < 2 && ch.mult >= 3) state.hint = 2;
+/** The chain ends when the car stops drifting for longer than the grace: the multiplier resets. */
+function endChain(quiet = false) {
+  const ch = state.chain, c = state.car;
+  state.bestCombo = Math.max(state.bestCombo, ch.mult);
+  if (!quiet && ch.mult >= 3) { popup(`Combo bitti x${ch.mult}`, PAL.paper, c.x, c.y + 2, c.z); tone(330, 0.35, 'sine', tune.chime_volume * 0.5); }
+  ch.active = false; ch.mult = 1; ch.time = 0;
+  events.push({ type: 'chain-end', mult: state.bestCombo });
 }
-function stepCar(dt, holding) {
-  const c = state.car, ch = state.chain;
+/** One step of the car. side: +1 sliding left, -1 sliding right, 0 gripping. */
+function stepCar(dt, side) {
+  const c = state.car, ch = state.chain, holding = side !== 0;
   c.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, rx: c.rx, rz: c.rz };
   if (!c.alive) { // tumbling down through the sky
     c.fallT += dt; c.vy -= tune.gravity * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
@@ -565,15 +605,22 @@ function stepCar(dt, holding) {
     return;
   }
   c.v = speedAt(c.s);
-  if (holding && !c.holding) { // press: drift into the coming bend; the chain carries on within the grace
-    c.dir = chooseDir();
+  if (c.holding && (!holding || side !== c.dir)) { // release (or a switch to the other side): the car grips
+    ch.grace = tune.chain_grace;
+    if (c.bendT > 0.25) { // a real drift through a bend, not a correction tap
+      state.drifts++; state.guided++;
+      if (state.hint === 0) state.hint = 1;
+      const ahead = Math.min(road.n - 1, c.i + 2), err = Math.abs(wrapA(road.h[ahead] - c.h));
+      const exiting = Math.sign(road.k[ahead]) !== c.dir;
+      if (exiting && err < tune.perfect_angle) perfect();
+      else if (ch.drifts <= 1) popup('Drift', PAL.paper, c.x, c.y + 1.5, c.z);
+    }
+    c.holding = false;
+  }
+  if (holding && !c.holding) { // press: slide toward the side held; the chain carries on within the grace
+    c.dir = side; c.holdT = 0; c.bendT = 0;
     if (!ch.active) Object.assign(ch, { active: true, time: 0, mult: 1, pts: 0, grace: 0, drifts: 0 });
     ch.drifts++; ch.grace = 0;
-  }
-  if (!holding && c.holding) { // release: the car grips and straightens
-    ch.grace = tune.chain_grace; state.drifts++;
-    if (state.hint === 0) state.hint = 1;
-    popup(ch.drifts > 1 ? `Zincir ${ch.drifts}` : 'Drift', PAL.paper, c.x, c.y + 1.5, c.z);
   }
   c.holding = holding;
   const target = holding ? c.dir * tune.drift_turn : 0;
@@ -600,31 +647,49 @@ function stepCar(dt, holding) {
   // the combo grows while drifting, fastest in a bend that turns the way you drift and near the edge
   if (holding) {
     const inBend = Math.sign(road.k[c.i]) === c.dir || Math.sign(road.k[Math.max(0, c.i - 3)]) === c.dir;
+    c.holdT += dt; if (inBend) c.bendT += dt;
     const rate = (inBend ? 1 : tune.off_corner_rate) * (c.edge ? tune.edge_bonus : 1);
     ch.time += dt * rate;
     const m = Math.min(tune.combo_cap, 1 + Math.floor(ch.time / tune.combo_step));
     if (m > ch.mult) { ch.mult = m; chime(m); popup(`x${m}`, cssColor(comboColor(m)), c.x, c.y + 2.2, c.z); }
-    ch.pts += tune.drift_points * ch.mult * dt * rate;
+    const gain = tune.drift_points * ch.mult * dt * rate;
+    ch.pts += gain; state.driftScore += gain;
+    state.bestCombo = Math.max(state.bestCombo, ch.mult);
   } else if (ch.active) {
     ch.grace -= dt;
-    if (ch.grace <= 0) bankChain();
+    if (ch.grace <= 0) endChain();
   }
-  state.score = Math.floor(c.s * tune.distance_points) + state.banked;
+  state.score = Math.floor(c.s * tune.distance_points + state.driftScore);
+  if (!state.passedBest && bestDist >= 60 && c.s > bestDist) { state.passedBest = true; popup('Rekor mesafe geçildi!', '#ffd98a', c.x, c.y + 2, c.z, true); bankSound(9); }
   if (Math.abs(c.lat) > hw + tune.fall_margin) fall();
+}
+/** A release that leaves the car lined up with the bend's exit: one combo step at once. */
+function perfect() {
+  const c = state.car, ch = state.chain;
+  state.perfects++;
+  ch.time = (Math.floor(ch.time / tune.combo_step) + tune.perfect_steps) * tune.combo_step + 0.001;
+  const m = Math.min(tune.combo_cap, 1 + Math.floor(ch.time / tune.combo_step));
+  if (m > ch.mult) ch.mult = m;
+  ch.pts += tune.perfect_points * ch.mult; state.driftScore += tune.perfect_points * ch.mult;
+  state.bestCombo = Math.max(state.bestCombo, ch.mult);
+  popup(`Kusursuz! x${ch.mult}`, '#8fe0c4', c.x, c.y + 2, c.z, true);
+  chime(ch.mult + 2); tone(1318, 0.25, 'sine', tune.chime_volume * 0.6, 0.06);
+  for (let k = 0; k < 8; k++) puff(c.x + Math.cos(k * 0.785) * 1.6, c.y + 0.5, c.z + Math.sin(k * 0.785) * 1.6, COMBO_COLS[0], 0.3, 0.05, 0.7, 0.95, 3);
+  events.push({ type: 'perfect', mult: ch.mult });
 }
 function fall() {
   const c = state.car, ch = state.chain;
   c.alive = false; c.fallT = 0;
   c.vx = Math.sin(c.h) * c.v * 0.75; c.vz = Math.cos(c.h) * c.v * 0.75; c.vy = 2.5;
   c.spin = [c.dir * 2.2, 1.6 + rng() * 1.5, (rng() - 0.5) * 3];
-  if (ch.active && ch.pts > 0) popup(`Combo kayboldu −${Math.round(ch.pts)}`, '#f3a5ae', c.x, c.y + 2, c.z, true);
-  ch.active = false; c.holding = false; c.edge = false;
+  endChain(true); c.holding = false; c.edge = false;
   fallSound(); events.push({ type: 'fall', s: Math.round(c.s), score: state.score });
 }
 function gameOver() {
   scene = 'over'; state.overT = 0;
   state.newBest = state.score > best;
   if (state.newBest) { best = state.score; saveBest(best); }
+  if (state.car.s > bestDist) { bestDist = Math.floor(state.car.s); saveNum('skydrift.bestDist', bestDist); }
   state.gained = state.newBest ? 'Yeni rekor!' : 'Düştün';
 }
 function stepCamera(dt, snap = false) {
@@ -698,6 +763,20 @@ function renderWorld() {
   if (camera.fov !== cam.fov) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
   renderer.render(world, camera);
 }
+/** The two side pads at the bottom corners: lit while held; in the first bends the right one pulses. */
+function drawPads() {
+  const c = state.car, side = c.holding ? c.dir : 0, nb = nextBendDir();
+  const guide = state.guided < tune.guided_bends && c.alive && !c.holding && nb.dir !== 0 && nb.dist < c.v * 1.6 ? nb.dir : 0;
+  for (const sd of [1, -1]) {
+    const x = sd === 1 ? 92 : W - 92, y = H - 92, lit = side === sd, g = guide === sd;
+    const r = 50 * (g ? 1 + 0.1 * Math.sin(state.t * 12) : 1);
+    pill(x, y, r * 2, r * 2, lit ? 'rgba(143,224,196,0.95)' : g ? 'rgba(255,217,138,0.95)' : 'rgba(255,250,246,0.55)');
+    ctx.strokeStyle = PAL.ink; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = lit || g ? 1 : 0.7;
+    const d = sd === 1 ? -1 : 1; // the chevron points toward its side of the screen
+    ctx.beginPath(); ctx.moveTo(x - d * 8, y - 16); ctx.lineTo(x + d * 10, y); ctx.lineTo(x - d * 8, y + 16); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
 function drawButtons() {
   for (const b of buttons()) {
     pill(b.x, b.y, 56, 56, PAL.paper); ctx.fillStyle = PAL.ink; ctx.strokeStyle = PAL.ink; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
@@ -739,17 +818,18 @@ function drawHud() {
     pill(xx, yy, w, size + 18, p.color); text(p.text, xx, yy + 1, size, PAL.ink, 'center', 700);
     ctx.globalAlpha = 1;
   }
-  let hint = '';
   const c = s.car;
+  if (scene === 'play') drawPads();
+  let hint = '';
   if (scene === 'play' && c.alive) {
+    const nb = nextBendDir(), word = nb.dir === 1 ? 'sola' : 'sağa';
     if (s.hint === 0) {
-      const first = road.arcs[0];
-      hint = c.holding ? 'Viraj bitince bırak' : first && first.i - c.i < c.v * 2.4 ? 'Viraja girerken basılı tut' : 'Araba kendi gidiyor. Sen sadece drift at.';
-    } else if (s.hint === 1 && ch.active && !c.holding && ch.grace > 0 && s.drifts >= 1) hint = 'Süre bitmeden tekrar bas: combo büyür';
+      hint = c.holding ? 'Viraj bitince bırak' : nb.dir !== 0 && nb.dist < c.v * 1.8 ? `Viraj ${word}: ${word} basılı tut` : 'Sadece drift: sola ya da sağa basılı tut';
+    } else if (s.guided < tune.guided_bends && !c.holding && nb.dir !== 0 && nb.dist < c.v * 1.6) hint = `${word[0].toUpperCase() + word.slice(1)} kay`;
   }
   if (hint) {
-    const pulse = 0.85 + 0.15 * Math.sin(s.t * 6), w = textWidth(hint, 26) + 60;
-    ctx.globalAlpha = pulse; pill(W / 2, H - 80, w, 58, 'rgba(59,53,80,0.86)'); text(hint, W / 2, H - 79, 26, PAL.cream); ctx.globalAlpha = 1;
+    const pulse = 0.94 + 0.06 * Math.sin(s.t * 6), w = textWidth(hint, 26) + 60;
+    ctx.globalAlpha = pulse; pill(W / 2, H - 92, w, 58, 'rgba(59,53,80,0.86)'); text(hint, W / 2, H - 91, 26, PAL.cream); ctx.globalAlpha = 1;
   }
   drawButtons();
 }
@@ -782,7 +862,7 @@ const scenes = {
       text(TITLE, W / 2, cy, 104, PAL.ink, 'center', 800);
       text('gökyüzünde sonsuz drift', W / 2, cy + 74, 28, PAL.inkSoft, 'center', 600);
       CONTROLS.forEach((c, i) => text(c, W / 2, cy + 150 + i * 44, 24, PAL.ink, 'center', 600));
-      const pulse = 0.8 + 0.2 * Math.sin(state.t * 4), msg = 'Dokun ya da Space: başla';
+      const pulse = 0.95 + 0.05 * Math.sin(state.t * 4), msg = 'Dokun ya da ← →: başla';
       ctx.globalAlpha = pulse; pill(W / 2, H - 92, textWidth(msg, 30, 700) + 70, 66, 'rgba(59,53,80,0.88)');
       text(msg, W / 2, H - 91, 30, PAL.cream, 'center', 700); ctx.globalAlpha = 1;
       if (best > 0) text(`En iyi ${best}`, W / 2, H - 160, 24, PAL.ink, 'center', 700);
@@ -793,9 +873,9 @@ const scenes = {
     update(dt) {
       if (pressed('KeyP') || pressed('Escape')) { scene = 'pause'; return; }
       state.t += dt;
-      const raw = holdInput();
-      if (state.needRelease && !raw) state.needRelease = false;
-      stepCar(dt, raw && !state.needRelease && state.car.alive);
+      const side = holdSide();
+      if (state.needRelease && !side) state.needRelease = false;
+      stepCar(dt, !state.needRelease && state.car.alive ? side : 0);
       if (state.car.alive) ensureRoad();
       stepCamera(dt); stepFx(dt); updateLoops();
     },
@@ -804,20 +884,20 @@ const scenes = {
   pause: {
     update() {
       updateLoops();
-      if (pressed('KeyP') || pressed('Escape') || pressed('Pointer') || pressed('Space') || pressed('Enter')) { scene = 'play'; state.needRelease = true; }
+      if (pressed('KeyP') || pressed('Escape') || tapInput()) { scene = 'play'; state.needRelease = true; }
     },
     draw() {
       scenes.play.draw();
       panel(W / 2, H / 2, Math.min(W - 40, 460), 190);
       text('Duraklatıldı', W / 2, H / 2 - 30, 50, PAL.ink, 'center', 800);
-      text('Dokun, Space ya da P: devam', W / 2, H / 2 + 40, 24, PAL.inkSoft);
+      text('Dokun ya da P: devam', W / 2, H / 2 + 40, 24, PAL.inkSoft);
     },
   },
   over: {
     update(dt) {
       state.t += dt; state.overT += dt;
-      stepCar(dt, false); stepCamera(dt); stepFx(dt); updateLoops();
-      if (state.overT > 0.6 && (tapInput() || pressed('KeyR'))) { reset(); scene = 'play'; state.needRelease = true; }
+      stepCar(dt, 0); stepCamera(dt); stepFx(dt); updateLoops();
+      if (state.overT > tune.restart_delay && (tapInput() || pressed('KeyR'))) { reset(); scene = 'play'; state.needRelease = true; }
     },
     draw() {
       renderWorld(); ctx.clearRect(0, 0, W, H);
@@ -826,9 +906,11 @@ const scenes = {
       text(state.gained, W / 2, cy - 112, 44, state.newBest ? '#d9534f' : PAL.ink, 'center', 800);
       textTab(String(state.score), W / 2, cy - 30, 84, PAL.ink, 800);
       text(`En iyi ${best}`, W / 2, cy + 40, 26, PAL.inkSoft, 'center', 700);
-      text(`${Math.floor(state.car.s)} m  ·  ${state.drifts} drift`, W / 2, cy + 80, 22, PAL.inkSoft, 'center', 600);
-      if (state.overT > 0.6) {
-        const msg = 'Dokun ya da Space: tekrar';
+      const toBest = best - state.score;
+      text(state.newBest ? `${Math.floor(state.car.s)} m  ·  en iyi combo x${state.bestCombo}  ·  ${state.perfects} kusursuz`
+        : `Rekora ${toBest} kaldı  ·  en iyi combo x${state.bestCombo}  ·  ${state.perfects} kusursuz`, W / 2, cy + 80, 22, PAL.inkSoft, 'center', 600);
+      if (state.overT > tune.restart_delay) {
+        const msg = 'Dokun: tekrar';
         pill(W / 2, cy + 134, textWidth(msg, 26, 700) + 56, 54, 'rgba(59,53,80,0.88)'); text(msg, W / 2, cy + 135, 26, PAL.cream, 'center', 700);
       }
       drawButtons();
@@ -872,7 +954,7 @@ function buildFigures() {
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------
 function step() {
   if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
-  scenes[scene].update(STEP); hit.clear();
+  stepCount++; scenes[scene].update(STEP); hit.clear();
 }
 let last, acc = 0, ALPHA = 1; // ALPHA: how far the frame is between the last two steps
 function tick() {

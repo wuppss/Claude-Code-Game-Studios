@@ -11,15 +11,18 @@
 6. Zorluk: olagan (yavaş başlar, hızlanır; ilk keskin viraj / dar köprü ~30 sn)
 7. Kapsam: olagan (baştan sona kısa bir oyun)
 
+After play: Guzel, soyle bir degisiklik yapalim, araba her basista drift yonunu degistirsin. Ayrica bunun matematigini hesapla ve arabayi daha hizli yap. Oyun addictive olmali.
+After play: Soyle yapalim: Ne tarafa basarsak araba oraya dogru kaysin. Duz yollari kaldir veya cok daha azalt. Bu oyun SADECE BIR DRIFT OYUNU.
+
 **Pitch:** Gökyüzünde, bulutların arasında kıvrılan sonsuz bir yolda araba kendi gidiyor; sen sadece basılı tutup uzun, yumuşak driftlerle virajları alıyor ve combo'yu büyütüyorsun.
 
 **Genre:** endless drift (racing + endless runner) · hyper-casual
 
-**Controls:** Ekrana basılı tut → araba virajın içine doğru kayar (drift); bırak → düzelir. Masaüstünde fare tıkı veya Boşluk. Başka kontrol yok, fren yok.
+**Controls:** Ekranın sol yarısına basılı tut → araba sola kayar; sağ yarısına basılı tut → sağa kayar. Bırak → araba tutunur ve düzelir. İki taraf arasında doğrudan geçiş de olur. Masaüstünde ← → (ya da A / D). Fren yok, gaz yok: sadece drift.
 
 **Question:** Tek parmakla basılı tut-bırak drifti, sonsuz bir gökyüzü yolunda 3-5 dakika "bir tur daha" dedirtiyor mu?
 
-**Hooks:** Tek parmakla uzun, akıcı driftler; driftin her saniyesi combo'yu büyütür, ve yol gökyüzünde asılı: kenardan çıkmak boşluğa düşmek.
+**Hooks:** Sadece drift: yol neredeyse hiç düzlüğü olmayan, art arda gelen virajlardan oluşur; sola ya da sağa basılı tutup uzun, akıcı kaymalarla akarsın. Çıkışa hizalı bırakış "Kusursuz" sayılır, drift sürdükçe combo çarpanı büyür. Yol gökyüzünde asılı: kenardan çıkmak boşluğa düşmek.
 
 **Intent:**
 
@@ -29,16 +32,16 @@
 - View: 3D · Camera: yukarıdan çapraz (~55°), arabanın biraz arkasında, önündeki yolu gösterir; hız arttıkça hafifçe uzaklaşır.
 
 ## First minute
-Düz bir yolda başlar, ekranda "Basılı tut". İlk yumuşak viraj gelir; oyuncu basılı tutar, araba kayar, iz bırakır, virajı alır; bırakır, araba düzelir, "+1 Drift". Sonra birbirine bağlı iki viraj: oyuncu bırakmadan iki virajı tek drift'te bağlar, combo x2, x3 büyür, iz renk değiştirir, kamera hafifçe açılır. İlk ~40 saniyede, ilk köprüden önceki uzun S-virajında tek drift'le x5'e çıkıp combo'yu bankaya yazdırdığı an kancanın oturduğu andır.
+45 metrelik kısa bir girişten sonra (araba 18 m/sn) yol hemen kıvrılmaya başlar. Ekranda "Viraj sağa: sağa basılı tut" yazar ve sağ köşedeki düğme parlar. Oyuncu basar, araba kayar, iz bırakır, virajı alır; bırakır, araba düzelir. Hemen ardından sola dönen viraj gelir, sonra neredeyse düzlüksüz uzun bir S: sağ, sol, sağ... Combo x3-x4'e çıkar, iz renk değiştirir, çıkışa hizalı bırakış "Kusursuz!" verir. ~15 saniyede dar bir köprünün üstünde de virajlar sürer. Kancanın oturduğu an budur.
 
 ## Challenge
-İlk 15-20 saniye güvenli: geniş, yavaş virajlar. ~30 saniyede ilk keskin viraj ve ilk dar köprü. Hız adım adım artar; virajlar sıklaşıp keskinleşir; dar köprüler, ters yönlü S'ler, kısa düzlükler. Yoldan çıkan araba boşluğa düşer, run biter, tek dokunuşla yeniden başlar. Combo drift bitince bankaya yazılır; drift sırasında düşersen birikmiş combo kaybolur (risk-ödül). *(provisional)*
+İlk ~20 saniye virajlar 45-90° ve aralarında 6-8 m'lik kısa geçişler var. ~400 m'den sonra zorluk artar: geçişler 3-4 m'ye iner, virajlar 160°'ye kadar keskinleşir, aynı yöne dönen arka arkaya virajlar, yarım basışla geçilen geniş virajlar (sweeper), firkete ve dar köprüler gelir. Hız 18'den 38 m/sn'ye çıkar. Yoldan çıkan araba boşluğa düşer, run biter, tek dokunuşla yeniden başlar. Combo çarpanı drift sürdükçe büyür; 0,9 saniyeden uzun drift atmazsan sıfırlanır. *(provisional)*
 
 ## Core loop
-- Araba kendi gider; viraj yaklaşır; oyuncu basılı tutup drift'e girer.
-- Drift uzadıkça ve kenara yakın kaydıkça combo çarpanı büyür.
-- Doğru anda bırakınca araba düzelir ve combo puana eklenir; fazla tutarsa veya erken bırakırsa yoldan çıkıp düşer.
-- Run biter → skor ve en iyi skor → tek dokunuşla tekrar.
+- Araba kendi gider; yol durmadan kıvrılır; oyuncu virajın yönüne basılı tutar (sol / sağ).
+- Drift sürdükçe ve kenara yakın kaydıkça combo çarpanı büyür; puan anında çarpanla eklenir.
+- Çıkışta doğru anda bırakınca "Kusursuz" (+1 çarpan); fazla tutarsa ya da erken bırakırsa yoldan çıkıp düşer.
+- Run biter → skor, en iyi skor, en iyi combo, rekora kalan → tek dokunuşla tekrar.
 - Leads: racing leads handling (kayma, dönüş hissi); endless-runner leads the generated path, the speed, the score and death. *(inferred (strong))*
 
 ## Goal & fail state
@@ -48,14 +51,19 @@ Düz bir yolda başlar, ekranda "Basılı tut". İlk yumuşak viraj gelir; oyunc
 ## Features
 - [x] Otomatik ilerleyen araba ve basılı tut-bırak drift (uzun, yumuşak, kolay tutulur kolay bırakılır)
 - [x] Gökyüzünde sonsuz yol: elle yapılmış parçalar (viraj, S, köprü, düzlük) her run'da yeni sırayla; ilk kısım hep güvenli
-- [x] Combo: drift süresi ve kenara yakınlıkla büyüyen çarpan; bırakınca bankaya, düşünce kaybolur
+- [x] Combo: drift süresi ve kenara yakınlıkla büyüyen çarpan; puan anında eklenir, drift durursa çarpan sıfırlanır
 - [x] Hız adım adım artar; kamera açılır, rüzgar sesi yükselir (azaltılmış hareketle kısılır)
 - [x] Yoldan düşme, skor ekranı, en iyi skor, tek dokunuşla yeniden başlama
 - [x] Drift izi ve dumanı, combo ile ısınan renk; motor sesi drift'te değişir
 - [x] Telefon tarayıcısında dokunmatik kontrol (basılı tut)
+- [x] Sola / sağa basılı tut: o yöne kay (ekranın iki yarısı, ← →), köşelerde iki yön düğmesi
+- [x] Neredeyse düzlüksüz yol: virajlar arasında 3-8 m'lik geçişler, sweeper ve aynı yöne viraj çiftleri
+- [x] Kusursuz bırakış: çıkışla hizalı bırakınca anında +1 çarpan
+- [x] Rekor mesafe çizgisi yolda; skor kartında rekora kalan puan
 
 ## Your systems
 - drift · in the slice
+- sola / sağa drift · in the slice
 - combo · in the slice
 - kıvrımlar ve köprüler (yol üretimi) · in the slice
 - otomatik ilerleme · in the slice

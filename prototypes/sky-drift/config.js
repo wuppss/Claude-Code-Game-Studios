@@ -8,12 +8,12 @@ window.CONFIG = {
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
 
   // ---- Speed (the car drives itself) ----
-  car_speed_start: { value: 13, min: 6, max: 30, step: 0.5 },      // m/s at the start of a run
-  car_speed_max: { value: 30, min: 10, max: 50, step: 0.5 },       // m/s cap
-  speed_gain_per_m: { value: 0.009, min: 0, max: 0.03, step: 0.001 }, // m/s gained per metre driven
+  car_speed_start: { value: 18, min: 6, max: 30, step: 0.5 },      // m/s at the start of a run
+  car_speed_max: { value: 38, min: 10, max: 50, step: 0.5 },       // m/s cap
+  speed_gain_per_m: { value: 0.008, min: 0, max: 0.03, step: 0.001 }, // m/s gained per metre driven
 
   // ---- Drift handling ----
-  drift_turn: { value: 1.1, min: 0.5, max: 2.5, step: 0.05 },      // rad/s the path turns while held; corners are built to match it
+  drift_turn: { value: 1.25, min: 0.5, max: 2.5, step: 0.05 },      // rad/s the path turns while held; corners are built to match it
   turn_in: { value: 18, min: 2, max: 40, step: 1 },                // 1/s how fast the turn ramps in when you press
   turn_out: { value: 14, min: 2, max: 40, step: 1 },               // 1/s how fast it ramps out when you let go
   slip_max: { value: 0.55, min: 0, max: 1.2, step: 0.05 },         // rad the body swings past the travel direction (the drift look)
@@ -31,36 +31,42 @@ window.CONFIG = {
   width_taper: { value: 0.6, min: 0.1, max: 3, step: 0.1 },        // m of width change per metre into a bridge
   hill_height: { value: 2.5, min: 0, max: 10, step: 0.5 },         // m the road rises and falls
   hill_period: { value: 140, min: 40, max: 400, step: 10 },        // m per rise and fall
-  view_ahead: { value: 280, min: 120, max: 600, step: 10 },        // m of road built ahead of the car
+  view_ahead: { value: 340, min: 120, max: 600, step: 10 },        // m of road built ahead of the car
   max_heading: { value: 1.9, min: 1, max: 3, step: 0.05 },         // rad: the road never turns further than this from its first direction
 
   // ---- Difficulty ramp (the first stretch is a fixed, safe intro) ----
-  difficulty_start: { value: 350, min: 0, max: 2000, step: 10 },   // m where random chunks begin to get harder
-  difficulty_full: { value: 2300, min: 500, max: 6000, step: 50 }, // m where they reach full difficulty
-  gap_time_easy: { value: 1.6, min: 0.3, max: 4, step: 0.05 },     // s of straight between chunks at the start
-  gap_time_hard: { value: 0.55, min: 0.2, max: 3, step: 0.05 },    // s at full difficulty
+  difficulty_start: { value: 420, min: 0, max: 2000, step: 10 },   // m where random chunks begin to get harder
+  difficulty_full: { value: 2600, min: 500, max: 6000, step: 50 }, // m where they reach full difficulty
   corner_min: { value: 45, min: 15, max: 120, step: 5 },           // degrees
   corner_max_easy: { value: 90, min: 30, max: 180, step: 5 },      // degrees
   corner_max_hard: { value: 160, min: 45, max: 180, step: 5 },     // degrees
+  link_time_easy: { value: 0.45, min: 0.05, max: 2, step: 0.05 },  // s of straight between bends at the start (about 8 m)
+  link_time_hard: { value: 0.12, min: 0.02, max: 1, step: 0.02 },  // s at full difficulty (about 4 m)
+  sweep_scale: { value: 0.6, min: 0.3, max: 1, step: 0.05 },       // a sweeper bends this much of a full drift: feather it
 
   // ---- Combo and score ----
-  combo_step: { value: 0.7, min: 0.2, max: 3, step: 0.05 },        // s of drifting per +1 multiplier
-  combo_cap: { value: 20, min: 2, max: 50, step: 1 },              // highest multiplier
+  combo_step: { value: 1.0, min: 0.2, max: 3, step: 0.05 },        // s of drifting per +1 multiplier
+  guided_bends: { value: 3, min: 0, max: 10, step: 1 },            // first bends whose side pad pulses as a guide
+  combo_cap: { value: 15, min: 2, max: 50, step: 1 },              // highest multiplier
   chain_grace: { value: 0.9, min: 0.2, max: 3, step: 0.05 },       // s after release to press again and keep the chain
   drift_points: { value: 40, min: 1, max: 200, step: 1 },          // points per second of drifting, times the multiplier
   distance_points: { value: 1, min: 0, max: 10, step: 0.1 },       // points per metre driven
   edge_near: { value: 1.0, min: 0.2, max: 3, step: 0.1 },          // m from the edge that counts as hugging it
   edge_bonus: { value: 2.0, min: 1, max: 5, step: 0.1 },           // combo time runs this much faster while hugging the edge
   off_corner_rate: { value: 0.25, min: 0, max: 1, step: 0.05 },    // combo rate while drifting where the road does not bend that way
+  perfect_angle: { value: 0.08, min: 0.01, max: 0.3, step: 0.01 }, // rad: a release this close to the exit's direction is perfect
+  perfect_steps: { value: 1, min: 0, max: 5, step: 1 },            // multiplier steps a perfect adds at once
+  perfect_points: { value: 25, min: 0, max: 200, step: 5 },        // points a perfect adds, times the multiplier
 
   // ---- Falling ----
   gravity: { value: 24, min: 5, max: 60, step: 1 },                // m/s^2
-  fall_time: { value: 1.4, min: 0.5, max: 4, step: 0.1 },          // s of falling before the score card
+  fall_time: { value: 1.2, min: 0.5, max: 4, step: 0.1 },          // s of falling before the score card
+  restart_delay: { value: 0.35, min: 0, max: 2, step: 0.05 },      // s the score card waits before a tap restarts
 
   // ---- Camera ----
-  cam_height: { value: 16, min: 5, max: 40, step: 0.5 },           // m above the car
-  cam_back: { value: 13, min: 0, max: 30, step: 0.5 },              // m behind the car
-  cam_ahead: { value: 6, min: 0, max: 30, step: 0.5 },             // m ahead of the car it looks at
+  cam_height: { value: 18, min: 5, max: 40, step: 0.5 },           // m above the car
+  cam_back: { value: 14, min: 0, max: 30, step: 0.5 },              // m behind the car
+  cam_ahead: { value: 8, min: 0, max: 30, step: 0.5 },             // m ahead of the car it looks at
   cam_fov: { value: 50, min: 30, max: 80, step: 1 },               // degrees, landscape
   cam_fov_portrait: { value: 62, min: 30, max: 90, step: 1 },      // degrees, a phone held upright
   cam_turn: { value: 2.2, min: 0.5, max: 8, step: 0.1 },           // 1/s how fast the view turns with the road
