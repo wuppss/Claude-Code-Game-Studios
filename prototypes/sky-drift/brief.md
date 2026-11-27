@@ -13,6 +13,7 @@
 
 After play: Guzel, soyle bir degisiklik yapalim, araba her basista drift yonunu degistirsin. Ayrica bunun matematigini hesapla ve arabayi daha hizli yap. Oyun addictive olmali.
 After play: Soyle yapalim: Ne tarafa basarsak araba oraya dogru kaysin. Duz yollari kaldir veya cok daha azalt. Bu oyun SADECE BIR DRIFT OYUNU.
+After play: Simdi: Bu oyun rahatlatici olacak. Oyuncuyu cok, hatta zor bile olmamali. Yollar genis olsun, bazilari hafif egimli olsun. Gibi gibi.
 
 **Pitch:** Gökyüzünde, bulutların arasında kıvrılan sonsuz bir yolda araba kendi gidiyor; sen sadece basılı tutup uzun, yumuşak driftlerle virajları alıyor ve combo'yu büyütüyorsun.
 
@@ -24,7 +25,7 @@ After play: Soyle yapalim: Ne tarafa basarsak araba oraya dogru kaysin. Duz yoll
 
 **Hooks:** Sadece drift: yol neredeyse hiç düzlüğü olmayan, art arda gelen virajlardan oluşur; sola ya da sağa basılı tutup uzun, akıcı kaymalarla akarsın. Çıkışa hizalı bırakış "Kusursuz" sayılır, drift sürdükçe combo çarpanı büyür. Yol gökyüzünde asılı: kenardan çıkmak boşluğa düşmek.
 
-**Intent:**
+**Intent:** soft or no failure *(you said: "zor bile olmamali")*
 
 ## Look and references
 - Look: Pastel low-poly gökyüzü dünyası, çocuksu değil, sakin ve zarif. Palet: gökyüzü şeftaliden lavantaya yumuşak gradyan; yol koyu yumuşak grafit; araba sıcak mercan (en parlak öğe); yol kenarı ve tehlike kırık-beyaz şerit; combo ışığı nane yeşili. Gölgeler serin mor, ışık sıcak. Şekiller: yuvarlak hatlı ama yetişkin bir araba; yollar ve köprü ayakları keskin kenarlı; bulutlar yumuşak katmanlı. Ayrıntı araba, lastik izi ve drift dumanında; arka plan sade. İmza: drift atarken lastiklerden pastel bir iz kalır ve combo büyüdükçe izin rengi ısınır. Every figure drawn, no emoji, no plain circles. *(inferred (strong))*
@@ -35,7 +36,7 @@ After play: Soyle yapalim: Ne tarafa basarsak araba oraya dogru kaysin. Duz yoll
 45 metrelik kısa bir girişten sonra (araba 18 m/sn) yol hemen kıvrılmaya başlar. Ekranda "Viraj sağa: sağa basılı tut" yazar ve sağ köşedeki düğme parlar. Oyuncu basar, araba kayar, iz bırakır, virajı alır; bırakır, araba düzelir. Hemen ardından sola dönen viraj gelir, sonra neredeyse düzlüksüz uzun bir S: sağ, sol, sağ... Combo x3-x4'e çıkar, iz renk değiştirir, çıkışa hizalı bırakış "Kusursuz!" verir. ~15 saniyede dar bir köprünün üstünde de virajlar sürer. Kancanın oturduğu an budur.
 
 ## Challenge
-İlk ~20 saniye virajlar 45-90° ve aralarında 6-8 m'lik kısa geçişler var. ~400 m'den sonra zorluk artar: geçişler 3-4 m'ye iner, virajlar 160°'ye kadar keskinleşir, aynı yöne dönen arka arkaya virajlar, yarım basışla geçilen geniş virajlar (sweeper), firkete ve dar köprüler gelir. Hız 18'den 38 m/sn'ye çıkar. Yoldan çıkan araba boşluğa düşer, run biter, tek dokunuşla yeniden başlar. Combo çarpanı drift sürdükçe büyür; 0,9 saniyeden uzun drift atmazsan sıfırlanır. *(provisional)*
+Rahatlatıcı, zor değil. Yollar geniş (11 m, köprüler 8 m), bazı bölümler %3-7 eğimle yumuşakça tırmanır ya da iner. Araba bırakınca güçlü bir tutunmayla yola hizalanır. İlk ~20 saniye virajlar 45-90°, aralarında 6-8 m'lik geçişler var; ~400 m'den sonra virajlar 120°'ye kadar keskinleşir, geçişler ~5 m'ye iner, ara sıra aynı yöne viraj çifti ve geniş virajlar (sweeper) gelir. Hız 18'den yavaşça 30 m/sn'ye çıkar. 3 can var: yoldan düşen araba bir sonraki düz geçişte yola geri gelir, sadece combo sıfırlanır; üçüncü düşüşte run biter. Combo 1,5 saniyeden uzun drift atmazsan sıfırlanır.
 
 ## Core loop
 - Araba kendi gider; yol durmadan kıvrılır; oyuncu virajın yönüne basılı tutar (sol / sağ).
@@ -45,8 +46,8 @@ After play: Soyle yapalim: Ne tarafa basarsak araba oraya dogru kaysin. Duz yoll
 - Leads: racing leads handling (kayma, dönüş hissi); endless-runner leads the generated path, the speed, the score and death. *(inferred (strong))*
 
 ## Goal & fail state
-- Hedef: en yüksek skor (mesafe + bankaya yazılan combo'lar); en iyi skor saklanır.
-- Fail: yoldan düşmek run'ı bitirir.
+- Hedef: en yüksek skor (mesafe + drift puanı × combo); en iyi skor, en iyi combo ve rekor mesafe saklanır.
+- Fail: yumuşak. Her düşüş bir can götürür ve araba yola geri gelir; 3 can bitince run biter.
 
 ## Features
 - [x] Otomatik ilerleyen araba ve basılı tut-bırak drift (uzun, yumuşak, kolay tutulur kolay bırakılır)
@@ -54,6 +55,9 @@ After play: Soyle yapalim: Ne tarafa basarsak araba oraya dogru kaysin. Duz yoll
 - [x] Combo: drift süresi ve kenara yakınlıkla büyüyen çarpan; puan anında eklenir, drift durursa çarpan sıfırlanır
 - [x] Hız adım adım artar; kamera açılır, rüzgar sesi yükselir (azaltılmış hareketle kısılır)
 - [x] Yoldan düşme, skor ekranı, en iyi skor, tek dokunuşla yeniden başlama
+- [x] 3 can: düşünce araba bir sonraki düz geçişte yola geri gelir (kalpler sol üstte)
+- [x] Geniş yollar (11 m, köprü 8 m) ve yumuşakça tırmanan ya da inen eğimli bölümler; araba eğimde burnunu kaldırır
+- [x] Rahatlatıcı ses: yavaşça nefes alan yumuşak bir akor, daha sessiz motor
 - [x] Drift izi ve dumanı, combo ile ısınan renk; motor sesi drift'te değişir
 - [x] Telefon tarayıcısında dokunmatik kontrol (basılı tut)
 - [x] Sola / sağa basılı tut: o yöne kay (ekranın iki yarısı, ← →), köşelerde iki yön düğmesi

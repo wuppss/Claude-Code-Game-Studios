@@ -27,7 +27,9 @@
 // sky. The player only drifts: hold the left side to slide left, the right side to slide right,
 // let go and the car grips and straightens. Drifting grows a combo multiplier that lives while
 // you keep drifting (a short grace between bends) and resets when you stop; a release lined up
-// with the bend's exit is a "perfect" and adds a step at once. Off the edge, the run ends.
+// with the bend's exit is a "perfect" and adds a step at once. It is meant to relax: wide roads,
+// gentle slopes, forgiving grip, a soft ambient pad, and three lives: a fall drops the car back
+// onto the road a little further on, and only the third ends the run.
 
 // ---- Built to be checked ----------------------------------------------------------------
 const params = new URLSearchParams(location.search);
@@ -65,7 +67,6 @@ function wrapA(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a
 const speedAt = s => Math.min(tune.car_speed_max, tune.car_speed_start + tune.speed_gain_per_m * Math.max(0, s));
 /** 0 in the safe intro, rising to 1 at full difficulty. */
 const difficultyAt = s => clamp((s - tune.difficulty_start) / (tune.difficulty_full - tune.difficulty_start), 0, 1);
-const hillY = i => tune.hill_height * Math.sin(i / tune.hill_period * Math.PI * 2);
 const reducedMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 function loadNum(k) { try { return Number(localStorage.getItem(k)) || 0; } catch (e) { return 0; } }
 function saveNum(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { /* private window */ } }
@@ -233,7 +234,14 @@ function buildLoops() {
   src().connect(sf).connect(sg).connect(audio.out);
   const wg = ac.createGain(); wg.gain.value = 0; const wf = ac.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 600;
   src().connect(wf).connect(wg).connect(audio.out);
-  audio.loops = { eg, ef, o1, o2, sg, sf, wg, wf };
+  const pad = ac.createGain(); pad.gain.value = tune.ambient_volume; const pf = ac.createBiquadFilter(); pf.type = 'lowpass'; pf.frequency.value = 900;
+  pf.connect(pad).connect(audio.out);
+  [220, 277.18, 329.63, 415.3].forEach((f, k) => { // a soft A major seventh, each voice breathing at its own slow rate
+    const o = ac.createOscillator(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+    o.type = 'sine'; o.frequency.value = f; g.gain.value = 0.25; lfo.frequency.value = 0.07 + k * 0.03; lg.gain.value = 0.2;
+    lfo.connect(lg).connect(g.gain); o.connect(g).connect(pf); o.start(); lfo.start();
+  });
+  audio.loops = { eg, ef, o1, o2, sg, sf, wg, wf, pad };
 }
 function updateLoops() {
   if (!audio || !audio.loops) return;
@@ -249,6 +257,7 @@ function updateLoops() {
   L.sf.frequency.setTargetAtTime(1100 + vf * 600, t, 0.1);
   L.wg.gain.setTargetAtTime(scene === 'play' ? tune.wind_volume * (0.25 + vf * 0.75) * (c.alive ? 1 : 1.6) : 0, t, 0.2);
   L.wf.frequency.setTargetAtTime(500 + vf * 900, t, 0.2);
+  L.pad.gain.setTargetAtTime(tune.ambient_volume, t, 0.5);
 }
 const PENTA = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3];
 function chime(m) { // each new multiplier rings one step higher on a soft pentatonic scale
@@ -268,7 +277,7 @@ function fallSound() {
 let road, gen, chunks = [];
 function newRoad() {
   road = { n: 0, x: [], y: [], z: [], h: [], k: [], w: [], br: [], arcs: [], grid: new Map() };
-  gen = { x: 0, z: 0, h: 0, w: tune.road_width, lastDir: 1, intro: introChunks() };
+  gen = { x: 0, z: 0, h: 0, y: 0, slope: 0, w: tune.road_width, lastDir: 1, intro: introChunks() };
 }
 /** The fixed first stretch, laid out for the brief's First minute: a short run-up, then bends
  *  one after another with almost no straight between them, a long S, and a narrow bridge of bends. */
@@ -278,33 +287,42 @@ function introChunks() {
     [{ len: 45, w }],
     [{ ang: 60, dir: -1, w }, { len: 14, w }],
     [{ ang: 70, dir: 1, w }, { len: 10, w }],
-    [{ ang: 90, dir: -1, w }, { len: 4, w }, { ang: 90, dir: 1, w }, { len: 6, w }],
-    [{ ang: 50, dir: 1, w }, { len: 5, w }, { ang: 60, dir: -1, w: bw, br: 1 }, { len: 3, w: bw, br: 1 }, { ang: 60, dir: 1, w: bw, br: 1 }, { len: 6, w: bw, br: 1 }, { len: 6, w }],
+    Object.assign([{ ang: 90, dir: -1, w }, { len: 4, w }, { ang: 90, dir: 1, w }, { len: 6, w }], { slope: 0.05 }),
+    Object.assign([{ ang: 50, dir: 1, w }, { len: 5, w }, { ang: 60, dir: -1, w: bw, br: 1 }, { len: 3, w: bw, br: 1 }, { ang: 60, dir: 1, w: bw, br: 1 }, { len: 6, w: bw, br: 1 }, { len: 6, w }], { slope: -0.04 }),
   ];
 }
 /** Lays ops out from the end of the road without committing them. */
-function simulate(ops) {
-  let x = gen.x, z = gen.z, h = gen.h, w = gen.w, i = road.n, maxH = 0, lastDir = gen.lastDir;
+/** A gentle climb or descent for the next chunk, or flat: kept within slope_range of the start height. */
+function pickSlope() {
+  if (rng() >= tune.slope_chance) return 0;
+  const mag = lerp(tune.slope_min, tune.slope_max, rng());
+  let sign = rng() < 0.5 ? 1 : -1;
+  if (gen.y > tune.slope_range) sign = -1; else if (gen.y < -tune.slope_range) sign = 1;
+  return sign * mag;
+}
+function simulate(ops, slopeTarget = 0) {
+  let x = gen.x, z = gen.z, h = gen.h, w = gen.w, i = road.n, maxH = 0, lastDir = gen.lastDir, y = gen.y, slope = gen.slope;
   const out = [];
+  const rise = () => { slope = toward(slope, slopeTarget, tune.slope_ease); y += slope; }; // eased, so a slope never starts with a kink
   for (const op of ops) {
     if (op.len) {
       for (let m = 0; m < op.len; m++) {
         w = toward(w, op.w, tune.width_taper);
-        out.push({ x, z, h, k: 0, w, br: op.br ? 1 : 0, arc: 0 });
-        x += Math.sin(h); z += Math.cos(h); i++;
+        out.push({ x, y, z, h, k: 0, w, br: op.br ? 1 : 0, arc: 0 });
+        x += Math.sin(h); z += Math.cos(h); i++; rise();
       }
     } else {
       let rem = op.ang * Math.PI / 180, first = true; lastDir = op.dir;
       while (rem > 1e-4) {
         const kk = Math.min((op.ks || 1) * tune.drift_turn / speedAt(i), rem), k = op.dir * kk; // ks < 1: a sweeper you feather
         w = toward(w, op.w, tune.width_taper);
-        out.push({ x, z, h, k, w, br: op.br ? 1 : 0, arc: first ? op.dir : 0 }); first = false;
-        const hm = h + k * 0.5; x += Math.sin(hm); z += Math.cos(hm); h += k; rem -= kk; i++;
+        out.push({ x, y, z, h, k, w, br: op.br ? 1 : 0, arc: first ? op.dir : 0 }); first = false;
+        const hm = h + k * 0.5; x += Math.sin(hm); z += Math.cos(hm); h += k; rem -= kk; i++; rise();
         maxH = Math.max(maxH, Math.abs(h));
       }
     }
   }
-  return { out, x, z, h, w, maxH, lastDir };
+  return { out, x, z, h, w, maxH, lastDir, y, slope };
 }
 function collides(res) { // would this chunk run into older road?
   if (res.maxH > tune.max_heading) return true;
@@ -316,7 +334,7 @@ function collides(res) { // would this chunk run into older road?
       for (const j of arr) {
         if (j >= start - 40) continue;
         const dx = road.x[j] - p.x, dz = road.z[j] - p.z;
-        if (dx * dx + dz * dz < 16 * 16) return true;
+        if (dx * dx + dz * dz < 22 * 22) return true; // wide roads keep well apart
       }
     }
   }
@@ -344,7 +362,7 @@ function randomChunk(type, dir) {
 function pickChunk() {
   const d = difficultyAt(road.n);
   const opts = [['corner', 1], ['s', 1 + 0.6 * d], ['same', 0.2 + 0.4 * d], ['sweep', 0.15 + 0.3 * d],
-    ['bridge', 0.25 + 0.35 * d], ['hairpin', d > 0.2 ? 0.1 + 0.35 * d : 0]];
+    ['bridge', 0.25 + 0.35 * d], ['hairpin', d > 0.4 ? 0.04 + 0.1 * d : 0]];
   let r = rng() * opts.reduce((a, o) => a + o[1], 0);
   let type = 'corner'; for (const [t, wgt] of opts) { if ((r -= wgt) < 0) { type = t; break; } }
   // bends mostly swap sides; the road leans back when it has turned far from its first direction
@@ -354,22 +372,22 @@ function pickChunk() {
 }
 function buildNextChunk() {
   let res = null;
-  if (gen.intro.length) res = simulate(gen.intro.shift());
+  if (gen.intro.length) { const ops = gen.intro.shift(); res = simulate(ops, ops.slope || 0); }
   else {
-    const { type, dir } = pickChunk();
+    const { type, dir } = pickChunk(), sl = pickSlope();
     const tries = [[type, dir], [type, -dir], ['corner', -Math.sign(gen.h) || 1], ['corner', Math.sign(gen.h) || 1], ['straight', 1]];
-    for (const [t, dd] of tries) { res = simulate(randomChunk(t, dd)); if (!collides(res)) break; }
+    for (const [t, dd] of tries) { res = simulate(randomChunk(t, dd), sl); if (!collides(res)) break; }
   }
   const start = road.n;
   for (const p of res.out) {
     const i = road.n;
-    road.x.push(p.x); road.z.push(p.z); road.y.push(hillY(i)); road.h.push(p.h); road.k.push(p.k);
+    road.x.push(p.x); road.z.push(p.z); road.y.push(p.y); road.h.push(p.h); road.k.push(p.k);
     road.w.push(p.w); road.br.push(p.br);
     if (p.arc) road.arcs.push({ i, dir: p.arc });
     if (i % 2 === 0) { const key = Math.floor(p.x / 16) + ',' + Math.floor(p.z / 16); (road.grid.get(key) || road.grid.set(key, []).get(key)).push(i); }
     road.n++;
   }
-  gen.x = res.x; gen.z = res.z; gen.h = res.h; gen.w = res.w; gen.lastDir = res.lastDir;
+  gen.x = res.x; gen.z = res.z; gen.h = res.h; gen.w = res.w; gen.lastDir = res.lastDir; gen.y = res.y; gen.slope = res.slope;
   // the tail sample needs one more point ahead to close its segment; the next chunk provides it
   if (start > 0) buildChunkMesh(start - 1, road.n - 1); else buildChunkMesh(0, road.n - 1);
   placeBestMark(start, road.n - 1);
@@ -436,7 +454,8 @@ function buildChunkMesh(a, b, R = road, parent = world, list = chunks) {
     for (const back of [6, 2]) { // two chevrons before the bend, pointing the way it turns
       const i = Math.max(0, arc.i - back);
       const ch = new THREE.Mesh(chevronGeo, chevronMat);
-      ch.position.set(R.x[i], R.y[i] + 0.05, R.z[i]); ch.rotation.y = R.h[i]; ch.scale.set(arc.dir * 1.3, 1, 1.3);
+      ch.position.set(R.x[i], R.y[i] + 0.08, R.z[i]); ch.rotation.order = 'YXZ'; ch.rotation.y = R.h[i];
+      ch.rotation.x = -Math.atan((R.y[i + 1] ?? R.y[i]) - R.y[i]); ch.scale.set(arc.dir * 1.3, 1, 1.3);
       group.add(ch);
     }
   }
@@ -457,7 +476,8 @@ function placeBestMark(a, b) {
   const i = Math.round(bestDist);
   if (bestDist < 60 || i < a || i >= b || !chunks.length) return;
   const g = chunks[chunks.length - 1].group, hw = road.w[i] / 2;
-  const m = new THREE.Mesh(markGeo, markMat); m.position.set(road.x[i], road.y[i] + 0.06, road.z[i]); m.rotation.y = road.h[i]; m.scale.x = road.w[i];
+  const m = new THREE.Mesh(markGeo, markMat); m.position.set(road.x[i], road.y[i] + 0.1, road.z[i]); m.rotation.order = 'YXZ'; m.rotation.y = road.h[i];
+  m.rotation.x = -Math.atan(road.y[i + 1] - road.y[i]); m.scale.x = road.w[i];
   g.add(m);
   for (const sd of [-1, 1]) {
     const f = new THREE.Mesh(flagGeo, markMat);
@@ -553,7 +573,7 @@ function reset() {
   newRoad();
   state = {
     t: 0, score: 0, banked: 0, gained: '', needRelease: true, hint: 0, hintT: 0, drifts: 0, newBest: false, overT: 0,
-    perfects: 0, passedBest: false, driftScore: 0, bestCombo: 1, guided: 0,
+    perfects: 0, passedBest: false, driftScore: 0, bestCombo: 1, guided: 0, lives: tune.lives, flash: 0,
     car: { x: 0, y: 0, z: 0, h: 0, i: 2, s: 2, v: tune.car_speed_start, turn: 0, slip: 0, dir: 1, holdT: 0, bendT: 0, holding: false, alive: true,
       vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, fallT: 0, spin: [0, 0, 0], edge: false, prev: null, yaw: 0, lat: 0 },
     chain: { active: false, time: 0, mult: 1, pts: 0, grace: 0, drifts: 0 },
@@ -601,7 +621,8 @@ function stepCar(dt, side) {
   if (!c.alive) { // tumbling down through the sky
     c.fallT += dt; c.vy -= tune.gravity * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
     c.yaw += c.spin[0] * dt; c.rx += c.spin[1] * dt; c.rz += c.spin[2] * dt;
-    if (c.fallT > tune.fall_time && scene === 'play') gameOver();
+    if (scene === 'play' && state.lives > 0 && c.fallT > tune.respawn_time) respawn();
+    else if (scene === 'play' && state.lives <= 0 && c.fallT > tune.fall_time) gameOver();
     return;
   }
   c.v = speedAt(c.s);
@@ -640,7 +661,8 @@ function stepCar(dt, side) {
   c.s = c.i + f;
   c.lat = (c.x - road.x[c.i]) * Math.cos(road.h[c.i]) - (c.z - road.z[c.i]) * Math.sin(road.h[c.i]);
   c.y = lerp(road.y[c.i], road.y[c.i + 1], f);
-  c.yaw = c.h + c.slip; c.rz = -c.slip * 0.08;
+  c.slope = road.y[c.i + 1] - road.y[c.i];
+  c.yaw = c.h + c.slip; c.rz = -c.slip * 0.08; c.rx = -Math.atan(c.slope); // nose up on a climb
   const hw = lerp(road.w[c.i], road.w[c.i + 1], f) / 2;
   const gapToEdge = hw - Math.abs(c.lat) - tune.car_half_width;
   c.edge = holding && gapToEdge > -0.3 && gapToEdge < tune.edge_near;
@@ -682,8 +704,23 @@ function fall() {
   c.alive = false; c.fallT = 0;
   c.vx = Math.sin(c.h) * c.v * 0.75; c.vz = Math.cos(c.h) * c.v * 0.75; c.vy = 2.5;
   c.spin = [c.dir * 2.2, 1.6 + rng() * 1.5, (rng() - 0.5) * 3];
-  endChain(true); c.holding = false; c.edge = false;
-  fallSound(); events.push({ type: 'fall', s: Math.round(c.s), score: state.score });
+  endChain(true); c.holding = false; c.edge = false; c.fallI = c.i;
+  state.lives--;
+  fallSound(); events.push({ type: 'fall', s: Math.round(c.s), score: state.score, lives: state.lives });
+}
+/** Back on the road a little past where it fell, on the next stretch between bends (never mid-bend),
+ *  centred and lined up, with the combo reset. */
+function respawn() {
+  const c = state.car; let i = Math.min(road.n - 3, c.fallI + tune.respawn_ahead);
+  for (let j = i; j < Math.min(road.n - 3, i + 250); j++) if (road.k[j] === 0) { i = j; break; }
+  Object.assign(c, { alive: true, i, s: i, x: road.x[i], y: road.y[i], z: road.z[i], h: road.h[i], turn: 0, slip: 0, rx: 0, rz: 0,
+    vx: 0, vy: 0, vz: 0, fallT: 0, holding: false });
+  c.yaw = c.h; c.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, rx: 0, rz: 0 };
+  for (const tr of trails) tr.last = null;
+  state.needRelease = true; state.flash = 1;
+  cam.h = c.h; stepCamera(1, true);
+  popup(state.lives === 1 ? 'Son can' : 'Devam', PAL.paper, c.x, c.y + 2, c.z, true);
+  tone(523, 0.4, 'sine', tune.chime_volume * 0.6); tone(784, 0.5, 'sine', tune.chime_volume * 0.5, 0.08);
 }
 function gameOver() {
   scene = 'over'; state.overT = 0;
@@ -728,7 +765,7 @@ function stepFx(dt) {
     for (let k = 0; k < 2; k++) {
       const sx = k ? 0.85 : -0.85;
       const wx = c.x + Math.sin(c.yaw) * -1.3 + Math.cos(c.yaw) * sx, wz = c.z + Math.cos(c.yaw) * -1.3 - Math.sin(c.yaw) * sx;
-      trailAdd(trails[k], wx, c.y + 0.04, wz, col);
+      trailAdd(trails[k], wx, c.y - 1.3 * (c.slope || 0) + 0.05, wz, col);
       if (Math.round(state.t * 60) % 3 === k) puff(wx, c.y + 0.35, wz, white, 0.5, 1.9, 0.9, 0.55);
     }
     if (c.edge && Math.round(state.t * 60) % 4 === 0) {
@@ -756,7 +793,8 @@ function renderWorld() {
   car.position.set(x, y, z);
   car.rotation.set(lerp(p.rx, c.rx, a), p.yaw + wrapA(c.yaw - p.yaw) * a, lerp(p.rz, c.rz, a));
   shadow.visible = c.alive;
-  shadow.position.set(x, y + 0.05, z); shadow.rotation.y = c.yaw; shadow.scale.set(1.25, 1, 2.5);
+  shadow.position.set(x, y + 0.06, z); shadow.rotation.order = 'YXZ'; shadow.rotation.y = c.yaw; shadow.rotation.x = c.alive ? c.rx : 0;
+  shadow.scale.set(1.25, 1, 2.5);
   for (const tr of trails) if (tr.dirty) { tr.geo.attributes.position.needsUpdate = true; tr.geo.attributes.color.needsUpdate = true; tr.dirty = false; }
   camera.position.lerpVectors(cam.ppos, cam.pos, a);
   tmpV.lerpVectors(cam.plook, cam.look, a); camera.lookAt(tmpV);
@@ -776,6 +814,14 @@ function drawPads() {
     ctx.beginPath(); ctx.moveTo(x - d * 8, y - 16); ctx.lineTo(x + d * 10, y); ctx.lineTo(x - d * 8, y + 16); ctx.stroke();
     ctx.globalAlpha = 1;
   }
+}
+/** A drawn heart: coral when the life is left, an outline when it is spent. */
+function drawHeart(x, y, full) {
+  pill(x, y, 44, 44, PAL.paper);
+  ctx.beginPath(); ctx.moveTo(x, y + 11);
+  ctx.bezierCurveTo(x - 18, y - 1, x - 11, y - 16, x, y - 7);
+  ctx.bezierCurveTo(x + 11, y - 16, x + 18, y - 1, x, y + 11); ctx.closePath();
+  if (full) { ctx.fillStyle = '#ff7a6b'; ctx.fill(); } else { ctx.strokeStyle = 'rgba(59,53,80,0.45)'; ctx.lineWidth = 2.5; ctx.stroke(); }
 }
 function drawButtons() {
   for (const b of buttons()) {
@@ -819,6 +865,8 @@ function drawHud() {
     ctx.globalAlpha = 1;
   }
   const c = s.car;
+  for (let k = 0; k < tune.lives; k++) drawHeart(44 + k * 50, 52, k < s.lives);
+  if (s.flash > 0) { ctx.fillStyle = `rgba(255,250,246,${s.flash * 0.7})`; ctx.fillRect(0, 0, W, H); }
   if (scene === 'play') drawPads();
   let hint = '';
   if (scene === 'play' && c.alive) {
@@ -872,7 +920,7 @@ const scenes = {
   play: {
     update(dt) {
       if (pressed('KeyP') || pressed('Escape')) { scene = 'pause'; return; }
-      state.t += dt;
+      state.t += dt; state.flash = Math.max(0, state.flash - dt * 2.5);
       const side = holdSide();
       if (state.needRelease && !side) state.needRelease = false;
       stepCar(dt, !state.needRelease && state.car.alive ? side : 0);
