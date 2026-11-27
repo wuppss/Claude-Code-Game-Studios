@@ -1,0 +1,136 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-11-27 14:03:41"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Look: Pastel low-poly gökyüzü dünyası, çocuksu değil, sakin ve zarif. Palet: gökyüzü şeftaliden lavantaya yumuşak gradyan; yol koyu yumuşak grafit; araba sıcak mercan (en parlak öğe); yol kenarı ve tehlike kırık-beyaz şerit; combo ışığı nane yeşili. Gölgeler serin mor, ışık sıcak. Şekiller: yuvarlak hatlı ama yetişkin bir araba; yollar ve köprü ayakları keskin kenarlı; bulutlar yumuşak katmanlı. Ayrıntı araba, lastik izi ve drift dumanında; arka plan sade. İmza: drift atarken lastiklerden pastel bir iz kalır ve combo büyüdükçe izin rengi ısınır. Every figure drawn, no emoji, no plain circles. *(inferred (strong))*"
+  - id: L2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "References: art of rally (yukarıdan stilize low-poly, sakin renkler) *(guessed)*, Alto's Odyssey (rahatlatıcı gökyüzü gradyanı ve akış hissi) *(guessed)*"
+  - id: L3
+    result: pass
+    evidence: "evidence/play.png"
+    item: "View: 3D · Camera: yukarıdan çapraz (~55°), arabanın biraz arkasında, önündeki yolu gösterir; hız arttıkça hafifçe uzaklaşır."
+  - id: F1
+    result: pass
+    evidence: "index.html:558"
+    item: "Otomatik ilerleyen araba ve basılı tut-bırak drift (uzun, yumuşak, kolay tutulur kolay bırakılır)"
+  - id: F2
+    result: pass
+    evidence: "index.html:306"
+    item: "Gökyüzünde sonsuz yol: elle yapılmış parçalar (viraj, S, köprü, düzlük) her run'da yeni sırayla; ilk kısım hep güvenli"
+  - id: F3
+    result: pass
+    evidence: "index.html:604"
+    item: "Combo: drift süresi ve kenara yakınlıkla büyüyen çarpan; bırakınca bankaya, düşünce kaybolur"
+  - id: F4
+    result: pass
+    evidence: "index.html:63"
+    item: "Hız adım adım artar; kamera açılır, rüzgar sesi yükselir (azaltılmış hareketle kısılır)"
+  - id: F5
+    result: pass
+    evidence: "index.html:624"
+    item: "Yoldan düşme, skor ekranı, en iyi skor, tek dokunuşla yeniden başlama"
+  - id: F6
+    result: pass
+    evidence: "index.html:662"
+    item: "Drift izi ve dumanı, combo ile ısınan renk; motor sesi drift'te değişir"
+  - id: F7
+    result: pass
+    evidence: "index.html:158"
+    item: "Telefon tarayıcısında dokunmatik kontrol (basılı tut)"
+  - id: S1
+    result: pass
+    evidence: "index.html:558"
+    item: "drift · in the slice"
+  - id: S2
+    result: pass
+    evidence: "index.html:604"
+    item: "combo · in the slice"
+  - id: S3
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "kıvrımlar ve köprüler (yol üretimi) · in the slice"
+  - id: S4
+    result: pass
+    evidence: "index.html:587"
+    item: "otomatik ilerleme · in the slice"
+  - id: M1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Düz bir yolda başlar, ekranda \"Basılı tut\"."
+  - id: M2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "İlk yumuşak viraj gelir; oyuncu basılı tutar, araba kayar, iz bırakır, virajı alır; bırakır, araba düzelir, \"+1 Drift\"."
+  - id: M3
+    result: fail
+    why: broken
+    evidence: "index.html:255"
+    item: "Sonra birbirine bağlı iki viraj: oyuncu bırakmadan iki virajı tek drift'te bağlar, combo x2, x3 büyür, iz renk değiştirir, kamera hafifçe açılır."
+  - id: M4
+    result: pass
+    evidence: "index.html:255"
+    item: "İlk ~40 saniyede, ilk köprüden önceki uzun S-virajında tek drift'le x5'e çıkıp combo'yu bankaya yazdırdığı an kancanın oturduğu andır."
+  - id: C1
+    result: pass
+    evidence: "index.html:255"
+    item: "İlk 15-20 saniye güvenli: geniş, yavaş virajlar."
+  - id: C2
+    result: pass
+    evidence: "index.html:255"
+    item: "~30 saniyede ilk keskin viraj ve ilk dar köprü."
+  - id: C3
+    result: pass
+    evidence: "index.html:306"
+    item: "Hız adım adım artar; virajlar sıklaşıp keskinleşir; dar köprüler, ters yönlü S'ler, kısa düzlükler."
+  - id: C4
+    result: pass
+    evidence: "index.html:615"
+    item: "Yoldan çıkan araba boşluğa düşer, run biter, tek dokunuşla yeniden başlar."
+  - id: C5
+    result: pass
+    evidence: "index.html:609"
+    item: "Combo drift bitince bankaya yazılır; drift sırasında düşersen birikmiş combo kaybolur (risk-ödül)."
+  - id: C6
+    result: pass
+    evidence: "index.html:255"
+    item: "*(provisional)*"
+measures:
+  - id: step-time
+    value: 6.600
+    unit: ms
+    by: browser
+    detail: "mean 0.046 ms, slowest 6.600 ms, 462 steps"

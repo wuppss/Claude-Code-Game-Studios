@@ -1,0 +1,24 @@
+L1	pass	evidence/play.png	peach-to-lavender sky, cream low-poly clouds, graphite road, coral car; trail warms with combo at index.html:487 and :662
+L2	pass	evidence/play.png	stylised low-poly seen from above (art of rally) and a soft sky gradient (Alto's Odyssey) in the game's own look; nothing copied
+L3	pass	evidence/play.png	3D, camera above and behind the car turning with the road (index.html:635); about 40-50 degrees down rather than 55, so more road ahead shows; pulls back with speed at index.html:638
+F1	pass	index.html:558	the car drives itself (index.html:587); a hold turns it into the bend at drift_turn with body slip, release grips and straightens with assist (index.html:581)
+F2	pass	index.html:306	hand-built chunk kinds (corner, double, S, hairpin, bridge, straight) in seeded random order after a fixed safe intro (index.html:255)
+F3	pass	index.html:604	multiplier grows with drift time, faster hugging the edge; banked when the chain ends (index.html:551), lost on a fall (index.html:620)
+F4	pass	index.html:63	speed rises with distance; view pulls back (index.html:638) and wind rises (index.html:231); reduced motion scales the pull-back
+F5	pass	index.html:624	fall ends the run, score card with best saved in localStorage (index.html:627), one tap restarts (index.html:820)
+F6	pass	index.html:662	tyre trail and smoke while drifting, coloured by the combo; engine pitch drops with slip (index.html:226). Not heard: no check plays sound
+F7	pass	index.html:158	touch or mouse hold anywhere drives the drift; not played by any check (the check uses keys)
+S1	pass	index.html:558	the hold/release drift in stepCar
+S2	pass	index.html:604	combo chain with grace and banking
+S3	pass	evidence/figures.png	bends with kerbs and chevrons, narrow bridges with pillars, generated at index.html:306
+S4	pass	index.html:587	the car moves forward every step at speedAt(distance)
+M1	pass	evidence/play.png	starts on an 80 m straight; the title says Basılı tut and the hint reads 'Viraja girerken basılı tut' before the first bend (index.html:747)
+M2	pass	evidence/play.png	the first bend is a gentle 60 degrees; hold drifts with trail, release straightens and shows a 'Drift' popup then '+48' banked (play.png)
+M3	broken	index.html:255	the double bend is there (50+50 degrees, 14 m apart) and the chain carries over it, but only by letting go and pressing again within 0.9 s: one unbroken hold over the gap would over-turn the car
+M4	pass	index.html:255	the 90+90 S-bend before the first bridge takes about 2.9 s of drifting, which reaches x5 (combo_step 0.7 s), then banks; at about 20 s, not 40
+C1	pass	index.html:255	the fixed intro: 80 m straight, then 60 and 50 degree bends with long straights, about 18 s
+C2	pass	index.html:255	the first 90-degree S at about 20 s and the first narrow bridge (4.8 m) at about 24 s, a little before 30 s
+C3	pass	index.html:306	difficulty rises from 350 m: shorter gaps, sharper bends up to 160 degrees, hairpins, narrower bridges, reverse S-bends
+C4	pass	index.html:615	off the edge the car tumbles down through the sky, the card follows, one tap restarts
+C5	pass	index.html:609	banked when the chain's grace runs out; a fall during the chain loses it with a 'Combo kayboldu' popup (index.html:620)
+C6	pass	index.html:255	only the provisional mark on the Challenge paragraph, built as the lines above

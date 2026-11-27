@@ -1,0 +1,49 @@
+time	2026-11-27 14:03:41
+keep	lines	0	pinned	0
+checklist	L1	unlisted	-	Look: Pastel low-poly gökyüzü dünyası, çocuksu değil, sakin ve zarif. Palet: gökyüzü şeftaliden lavantaya yumuşak gradyan; yol koyu yumuşak grafit; araba sıcak mercan (en parlak öğe); yol kenarı ve tehlike kırık-beyaz şerit; combo ışığı nane yeşili. Gölgeler serin mor, ışık sıcak. Şekiller: yuvarlak hatlı ama yetişkin bir araba; yollar ve köprü ayakları keskin kenarlı; bulutlar yumuşak katmanlı. Ayrıntı araba, lastik izi ve drift dumanında; arka plan sade. İmza: drift atarken lastiklerden pastel bir iz kalır ve combo büyüdükçe izin rengi ısınır. Every figure drawn, no emoji, no plain circles. *(inferred (strong))*	
+checklist	L2	unlisted	-	References: art of rally (yukarıdan stilize low-poly, sakin renkler) *(guessed)*, Alto's Odyssey (rahatlatıcı gökyüzü gradyanı ve akış hissi) *(guessed)*	
+checklist	L3	unlisted	-	View: 3D · Camera: yukarıdan çapraz (~55°), arabanın biraz arkasında, önündeki yolu gösterir; hız arttıkça hafifçe uzaklaşır.	
+checklist	F1	unlisted	-	Otomatik ilerleyen araba ve basılı tut-bırak drift (uzun, yumuşak, kolay tutulur kolay bırakılır)	
+checklist	F2	unlisted	-	Gökyüzünde sonsuz yol: elle yapılmış parçalar (viraj, S, köprü, düzlük) her run'da yeni sırayla; ilk kısım hep güvenli	
+checklist	F3	unlisted	-	Combo: drift süresi ve kenara yakınlıkla büyüyen çarpan; bırakınca bankaya, düşünce kaybolur	
+checklist	F4	unlisted	-	Hız adım adım artar; kamera açılır, rüzgar sesi yükselir (azaltılmış hareketle kısılır)	
+checklist	F5	unlisted	-	Yoldan düşme, skor ekranı, en iyi skor, tek dokunuşla yeniden başlama	
+checklist	F6	unlisted	-	Drift izi ve dumanı, combo ile ısınan renk; motor sesi drift'te değişir	
+checklist	F7	unlisted	-	Telefon tarayıcısında dokunmatik kontrol (basılı tut)	
+checklist	S1	unlisted	-	drift · in the slice	
+checklist	S2	unlisted	-	combo · in the slice	
+checklist	S3	unlisted	-	kıvrımlar ve köprüler (yol üretimi) · in the slice	
+checklist	S4	unlisted	-	otomatik ilerleme · in the slice	
+checklist	M1	unlisted	-	Düz bir yolda başlar, ekranda "Basılı tut".	
+checklist	M2	unlisted	-	İlk yumuşak viraj gelir; oyuncu basılı tutar, araba kayar, iz bırakır, virajı alır; bırakır, araba düzelir, "+1 Drift".	
+checklist	M3	unlisted	-	Sonra birbirine bağlı iki viraj: oyuncu bırakmadan iki virajı tek drift'te bağlar, combo x2, x3 büyür, iz renk değiştirir, kamera hafifçe açılır.	
+checklist	M4	unlisted	-	İlk ~40 saniyede, ilk köprüden önceki uzun S-virajında tek drift'le x5'e çıkıp combo'yu bankaya yazdırdığı an kancanın oturduğu andır.	
+checklist	C1	unlisted	-	İlk 15-20 saniye güvenli: geniş, yavaş virajlar.	
+checklist	C2	unlisted	-	~30 saniyede ilk keskin viraj ve ilk dar köprü.	
+checklist	C3	unlisted	-	Hız adım adım artar; virajlar sıklaşıp keskinleşir; dar köprüler, ters yönlü S'ler, kısa düzlükler.	
+checklist	C4	unlisted	-	Yoldan çıkan araba boşluğa düşer, run biter, tek dokunuşla yeniden başlar.	
+checklist	C5	unlisted	-	Combo drift bitince bankaya yazılır; drift sırasında düşersen birikmiş combo kaybolur (risk-ödül).	
+checklist	C6	unlisted	-	*(provisional)*	
+webgl	ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+browser	HeadlessChrome/158.0.0.0
+console	play	1647	[.WebGL-0x2d2400374800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+scene	play	0	title
+scene	play	1	play
+digits	log	bold 44px "Avenir Next", Montserrat, "Segoe UI", "Helvetica Neue", system-ui, sans-serif	proportional	10.785
+digits	log	600 20px "Avenir Next", Montserrat, "Segoe UI", "Helvetica Neue", system-ui, sans-serif	proportional	4.863
+digits	log	bold 30px "Avenir Next", Montserrat, "Segoe UI", "Helvetica Neue", system-ui, sans-serif	proportional	7.354
+digits	log	bold 28px "Avenir Next", Montserrat, "Segoe UI", "Helvetica Neue", system-ui, sans-serif	proportional	6.863
+measure	step-time	play	0.046	6.600	462
+lane	play	stop	7.7	718
+console	play	0	[.WebGL-0x2d2400374800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	play	0	[.WebGL-0x2d2400374800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+uncaught	play	0
+text	play	canvas	600,38,623,71	64.5	10.42	inside	1
+text	play	canvas	628,38,652,72	64.5	10.42	inside	5
+text	play	canvas	655,38,681,72	64.5	10.42	inside	3
+text	play	canvas	593,103,687,124	30.0	6.63	inside	En iyi 153
+text	play	canvas	597,567,656,590	42.0	1.45	inside	Drift
+text	play	canvas	606,386,676,416	55.5	7.78	inside	+48
+screen	play	drawn
+shot	play	prototypes/sky-drift/evidence/play.png
+responds	changed	346
