@@ -14,6 +14,7 @@
 After play: Guzel, soyle bir degisiklik yapalim, araba her basista drift yonunu degistirsin. Ayrica bunun matematigini hesapla ve arabayi daha hizli yap. Oyun addictive olmali.
 After play: Soyle yapalim: Ne tarafa basarsak araba oraya dogru kaysin. Duz yollari kaldir veya cok daha azalt. Bu oyun SADECE BIR DRIFT OYUNU.
 After play: Simdi: Bu oyun rahatlatici olacak. Oyuncuyu cok, hatta zor bile olmamali. Yollar genis olsun, bazilari hafif egimli olsun. Gibi gibi.
+After play: Oyunu gelistirmeye devam et. (Seçilenler: Prototipte devam; Değişen manzara, Toplanacak ışıklar, Araba ve renk seçimi, Günlük görevler)
 
 **Pitch:** Gökyüzünde, bulutların arasında kıvrılan sonsuz bir yolda araba kendi gidiyor; sen sadece basılı tutup uzun, yumuşak driftlerle virajları alıyor ve combo'yu büyütüyorsun.
 
@@ -58,6 +59,10 @@ Rahatlatıcı, zor değil. Yollar geniş (11 m, köprüler 8 m), bazı bölümle
 - [x] 3 can: düşünce araba bir sonraki düz geçişte yola geri gelir (kalpler sol üstte)
 - [x] Geniş yollar (11 m, köprü 8 m) ve yumuşakça tırmanan ya da inen eğimli bölümler; araba eğimde burnunu kaldırır
 - [x] Rahatlatıcı ses: yavaşça nefes alan yumuşak bir akor, daha sessiz motor
+- [x] Değişen manzara: her 900 m'de şafak → öğle → gün batımı → gece (yıldızlar), yumuşak geçişlerle
+- [x] Işıklar: her virajın iç çizgisinde 2-6 ışık; toplanınca puan ve kalıcı para
+- [x] Garaj: ışıklarla 4 araba (Coupe, Roadster, GT, Ralli), 7 boya, 4 iz rengi açılır ve seçilir
+- [x] Günlük görevler: her gün 3 görev (kusursuz, combo, mesafe, ışık, drift, düşmeden git), ışıkla ödül
 - [x] Drift izi ve dumanı, combo ile ısınan renk; motor sesi drift'te değişir
 - [x] Telefon tarayıcısında dokunmatik kontrol (basılı tut)
 - [x] Sola / sağa basılı tut: o yöne kay (ekranın iki yarısı, ← →), köşelerde iki yön düğmesi
@@ -68,6 +73,10 @@ Rahatlatıcı, zor değil. Yollar geniş (11 m, köprüler 8 m), bazı bölümle
 ## Your systems
 - drift · in the slice
 - sola / sağa drift · in the slice
+- değişen manzara · in the slice
+- ışıklar (para) · in the slice
+- garaj: araba ve renk seçimi · in the slice
+- günlük görevler · in the slice
 - combo · in the slice
 - kıvrımlar ve köprüler (yol üretimi) · in the slice
 - otomatik ilerleme · in the slice
@@ -80,10 +89,7 @@ Rahatlatıcı, zor değil. Yollar geniş (11 m, köprüler 8 m), bazı bölümle
 - Oyuncuya direksiyon, gaz ya da fren kontrolü (oyuncu sadece drift yapar)
 
 ## Out of scope
-- Kazanılan paranın araba ve görünümlere harcanması: add it as a feature
-- Görevler ve günlük hedefler: add it as a feature
 - Güçlendirmeler (mıknatıs, kalkan): change it after play
-- İlerledikçe değişen manzara (gün batımı, gece): change it after play
 - Online skor tablosu: needs a server: not built yet
 - Unity sürümü: taslak oynandıktan sonra /setup-engine
 - Platform: phone: it runs in a phone's browser, with no touch kit yet: touch controls are built from your words, and no check plays them.

@@ -29,7 +29,9 @@
 // you keep drifting (a short grace between bends) and resets when you stop; a release lined up
 // with the bend's exit is a "perfect" and adds a step at once. It is meant to relax: wide roads,
 // gentle slopes, forgiving grip, a soft ambient pad, and three lives: a fall drops the car back
-// onto the road a little further on, and only the third ends the run.
+// onto the road a little further on, and only the third ends the run. The sky turns from dawn to
+// midday, sunset and night as you go; light orbs float on each bend's inside line and pay for
+// cars, paints and trails in the garage; three daily missions pay orbs too.
 
 // ---- Built to be checked ----------------------------------------------------------------
 const params = new URLSearchParams(location.search);
@@ -39,7 +41,7 @@ let W = 1280, H = 720, VS = 1;  // logical HUD size: the shorter side of the win
 const PIXEL = false;
 const FONT = "'Avenir Next', 'Montserrat', 'Segoe UI', 'Helvetica Neue', system-ui, sans-serif";
 const TITLE = 'Sky Drift';
-const CONTROLS = ['Sola basılı tut: sola kay  ·  Sağa basılı tut: sağa kay', 'Ekranın sol / sağ yarısı ya da ← → tuşları', 'Bırak: araba düzelir  ·  P: duraklat  ·  M: ses'];
+const CONTROLS = ['Sola / sağa basılı tut: o yöne kay, bırak: düzel', 'Ekranın iki yarısı ya da ← →  ·  P: duraklat  ·  M: ses'];
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap'; // a headless shot or check: 3D draws cheap; players never see it
 let seed;
@@ -87,6 +89,67 @@ function comboColor(m, out = new THREE.Color()) {
 }
 function cssColor(c) { return '#' + c.getHexString(THREE.SRGBColorSpace); }
 
+// ---- Save: orbs, garage and daily missions in browser storage (the game plays without it) ----
+const CARS = [{ id: 'coupe', name: 'Coupe' }, { id: 'roadster', name: 'Roadster' }, { id: 'gt', name: 'GT' }, { id: 'rally', name: 'Ralli' }];
+const PAINTS = [{ id: 'coral', name: 'Mercan', hex: 0xff7a6b }, { id: 'mint', name: 'Nane', hex: 0x6fd3b0 }, { id: 'sky', name: 'Gök mavisi', hex: 0x7fb8f0 },
+  { id: 'butter', name: 'Tereyağı', hex: 0xffcf6b }, { id: 'lilac', name: 'Leylak', hex: 0xb39ae8 }, { id: 'pearl', name: 'İnci', hex: 0xf2ede6 }, { id: 'navy', name: 'Gece mavisi', hex: 0x3d5a9e }];
+const TRAILS = [{ id: 'mint', name: 'Nane-Mercan', cols: [0x8fe0c4, 0xffd98a, 0xff8a78] }, { id: 'lilac', name: 'Leylak rüyası', cols: [0xc9b8f5, 0xf0a8d8, 0xff9ec0] },
+  { id: 'ocean', name: 'Okyanus', cols: [0x9fe8f0, 0x7fb8f0, 0x9a8cf0] }, { id: 'rainbow', name: 'Gökkuşağı', cols: [0xff8a8a, 0xffe08a, 0x8fe0a8] }];
+const CATS = [{ key: 'car', label: 'Araba', list: CARS }, { key: 'paint', label: 'Boya', list: PAINTS }, { key: 'trail', label: 'İz', list: TRAILS }];
+/** Price of the idx-th item of a category: each step along the list costs more. */
+const itemCost = (cat, idx) => idx * tune[cat + '_price_step'];
+function loadSave() {
+  let v = null; try { v = JSON.parse(localStorage.getItem('skydrift.save')); } catch (e) { v = null; }
+  v = v && typeof v === 'object' ? v : {};
+  v.orbs = Number(v.orbs) || 0;
+  v.owned = Object.assign({ car: ['coupe'], paint: ['coral'], trail: ['mint'] }, v.owned || {});
+  v.eq = Object.assign({ car: 'coupe', paint: 'coral', trail: 'mint' }, v.eq || {});
+  return v;
+}
+function persist() { try { localStorage.setItem('skydrift.save', JSON.stringify(save)); } catch (e) { /* private window */ } }
+let save = loadSave();
+const findItem = (cat, id) => { const l = CATS.find(c => c.key === cat).list; return l.find(x => x.id === id) || l[0]; };
+function applyTrail() { findItem('trail', save.eq.trail).cols.forEach((h, k) => COMBO_COLS[k].setHex(h)); }
+
+const MISSIONS = [
+  { type: 'perfect', scope: 'day', text: n => `${n} kusursuz bırakış yap`, tiers: [5, 8, 12] },
+  { type: 'combo', scope: 'run', text: n => `Bir turda x${n} combo'ya ulaş`, tiers: [5, 7, 9] },
+  { type: 'distance', scope: 'run', text: n => `Bir turda ${n} m git`, tiers: [1000, 1600, 2400] },
+  { type: 'orbs', scope: 'day', text: n => `${n} ışık topla`, tiers: [30, 50, 80] },
+  { type: 'drifts', scope: 'day', text: n => `${n} drift at`, tiers: [40, 80, 120] },
+  { type: 'clean', scope: 'run', text: n => `Hiç düşmeden ${n} m git`, tiers: [500, 900, 1400] },
+];
+const missionDef = type => MISSIONS.find(m => m.type === type);
+function dayKey() { // the calendar day picks the missions (?day= pins one for a check)
+  const p = params.get('day'); if (p) return p;
+  const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+/** Three missions a day, the same for everyone on that date, at one of three sizes each. */
+function ensureDaily() {
+  const key = dayKey(); if (save.day && save.day.key === key && Array.isArray(save.day.list)) return;
+  let h = 7; for (const ch of key) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  const r = () => { h = (h + 0x6D2B79F5) | 0; let t = Math.imul(h ^ (h >>> 15), h | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pool = MISSIONS.slice(), list = [];
+  for (let k = 0; k < 3; k++) {
+    const m = pool.splice(Math.floor(r() * pool.length), 1)[0], tier = Math.floor(r() * 3);
+    list.push({ type: m.type, target: m.tiers[tier], reward: tune.mission_reward * (tier + 1), progress: 0, done: false });
+  }
+  save.day = { key, list }; persist();
+}
+/** Moves a mission on: 'day' missions add up across runs, 'run' missions keep the best single run. */
+function progress(type, value) {
+  if (!save.day) return;
+  for (const m of save.day.list) {
+    if (m.type !== type || m.done) continue;
+    m.progress = missionDef(type).scope === 'day' ? m.progress + value : Math.max(m.progress, value);
+    if (m.progress >= m.target) {
+      m.progress = m.target; m.done = true; save.orbs += m.reward; persist();
+      if (state && scene === 'play') popup(`Görev tamam! +${m.reward} ışık`, '#ffd98a', state.car.x, state.car.y + 2.5, state.car.z, true);
+      bankSound(8); events.push({ type: 'mission', mission: type });
+    }
+  }
+}
+
 // ---- Screen ---------------------------------------------------------------------------
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -95,8 +158,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: !CHEAP, 
 renderer.setPixelRatio(CHEAP ? 0.5 : Math.min(devicePixelRatio || 1, 2));
 const world = new THREE.Scene();
 world.fog = new THREE.Fog(PAL.fog, 80, 290);
-world.background = skyTexture();
-world.add(new THREE.HemisphereLight(0xfff1e8, 0xa898cf, 1.8));
+const hemi = new THREE.HemisphereLight(0xfff1e8, 0xa898cf, 1.8); world.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe0c8, 1.8);
 sun.position.set(-30, 60, 20); world.add(sun);
 const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 700);
@@ -108,9 +170,50 @@ function skyTexture() { // peach at the far horizon (top of the screen), lavende
   g.fillStyle = gr; g.fillRect(0, 0, 8, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+// ---- Scenery: dawn, midday, sunset and night, each phase_length metres, blending into the next ----
+const PHASES = [
+  { name: 'Şafak', sky: ['#ffd6bf', '#f6cdd5', '#dccbe8', '#c3b3e3'], fog: '#f3cdd6', hs: '#fff1e8', hg: '#a898cf', hi: 1.8, sun: '#ffe0c8', si: 1.8, cloud: '#fff7f3', ce: '#f2d6dc', stars: 0 },
+  { name: 'Öğle', sky: ['#bfe1f4', '#d4ecf4', '#e6eff1', '#c9dcee'], fog: '#d6eaf2', hs: '#ffffff', hg: '#9fb3cf', hi: 1.9, sun: '#fff6e8', si: 2.0, cloud: '#ffffff', ce: '#e4edf5', stars: 0 },
+  { name: 'Gün batımı', sky: ['#ffa47e', '#f794a2', '#b98ac8', '#6f6aa8'], fog: '#ef9ea2', hs: '#ffd2b8', hg: '#7a6aa8', hi: 1.6, sun: '#ffb07a', si: 1.9, cloud: '#ffe3d6', ce: '#d98a96', stars: 0 },
+  { name: 'Gece', sky: ['#2e2f63', '#3b3573', '#2a2552', '#16163a'], fog: '#2c2a5a', hs: '#959be0', hg: '#3a2f66', hi: 1.15, sun: '#b8c4ff', si: 0.7, cloud: '#c9c6ee', ce: '#3e3a78', stars: 1 },
+];
+const skyCanvas = document.createElement('canvas'); skyCanvas.width = 256; skyCanvas.height = 256;
+const skyTex = new THREE.CanvasTexture(skyCanvas); skyTex.colorSpace = THREE.SRGBColorSpace;
+world.background = skyTex;
+const STARS = (() => { let a = 99; const r = () => (a = (a * 16807) % 2147483647) / 2147483647; return Array.from({ length: 90 }, () => [r() * 256, r() * 150, 0.4 + r() * 0.8]); })();
+const cA = new THREE.Color(), cB = new THREE.Color();
+const mixC = (a, b, t) => cA.set(a).lerp(cB.set(b), t);
+function drawSky(stops, stars) {
+  const g = skyCanvas.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  stops.forEach((c, k) => gr.addColorStop([0, 0.3, 0.7, 1][k], c));
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  if (stars > 0.01) { g.fillStyle = `rgba(255,250,235,${stars.toFixed(2)})`; for (const [x, y, r] of STARS) { g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill(); } }
+  skyTex.needsUpdate = true;
+}
+let sceneryKey = '';
+/** The sky, light, fog and clouds at a distance along the road; a new phase's name shows as it arrives. */
+const SKY_SHIFT = Number(params.get('sky')) || 0; // a check can start the sky at another phase (1 midday, 2 sunset, 3 night)
+function applyScenery(s) {
+  const p = Math.max(0, s) / tune.phase_length + SKY_SHIFT, k = Math.floor(p), f = p - k;
+  const a = PHASES[k % 4], b = PHASES[(k + 1) % 4];
+  let t = clamp((f - (1 - tune.phase_blend)) / tune.phase_blend, 0, 1); t = t * t * (3 - 2 * t);
+  const key = (k % 4) + ':' + t.toFixed(2);
+  if (key === sceneryKey) return; sceneryKey = key;
+  drawSky(a.sky.map((c, i) => mixC(c, b.sky[i], t).getStyle()), lerp(a.stars, b.stars, t));
+  world.fog.color.copy(mixC(a.fog, b.fog, t));
+  hemi.color.copy(mixC(a.hs, b.hs, t)); hemi.groundColor.copy(mixC(a.hg, b.hg, t)); hemi.intensity = lerp(a.hi, b.hi, t);
+  sun.color.copy(mixC(a.sun, b.sun, t)); sun.intensity = lerp(a.si, b.si, t);
+  cloudMat.color.copy(mixC(a.cloud, b.cloud, t)); cloudMat.emissive.copy(mixC(a.ce, b.ce, t));
+  const name = t < 0.5 ? a.name : b.name;
+  if (state && state.phase !== name) {
+    if (state.phase && scene === 'play') popup(name, PAL.paper, state.car.x, state.car.y + 3, state.car.z, true);
+    state.phase = name;
+  }
+}
+
 function fit() { // fills the window at any size and pixel ratio, upright phones included
   const iw = innerWidth, ih = innerHeight, r = devicePixelRatio || 1;
-  VS = Math.min(iw, ih) / 720; W = iw / VS; H = ih / VS;
+  VS = Math.min(iw, ih) / (ih > iw ? 560 : 720); W = iw / VS; H = ih / VS; // an upright phone gets larger type
   canvas.width = Math.round(iw * r); canvas.height = Math.round(ih * r);
   canvas.style.width = iw + 'px'; canvas.style.height = ih + 'px';
   ctx.setTransform(VS * r, 0, 0, VS * r, 0, 0);
@@ -188,15 +291,18 @@ function holdSide() {
   return best;
 }
 const tapInput = () => pressed('Space') || pressed('Enter') || pressed('Pointer') || pressed('ArrowLeft') || pressed('ArrowRight');
-/** The round buttons at the top right, in HUD units. */
+/** Every tappable button on the current screen, as centre and size in HUD units. */
 function buttons() {
-  const list = [{ code: 'KeyM', x: W - 52, y: 52 }];
-  if (scene === 'play' || scene === 'pause') list.push({ code: 'KeyP', x: W - 122, y: 52 });
+  const list = [{ code: 'KeyM', x: W - 52, y: 52, w: 64, h: 64, round: true }];
+  if (scene === 'play' || scene === 'pause') list.push({ code: 'KeyP', x: W - 122, y: 52, w: 64, h: 64, round: true });
+  if (scene === 'title') list.push({ code: 'KeyG', ...titleLayout().garage });
+  if (scene === 'over') list.push({ code: 'KeyT', ...overLayout().menu });
+  if (scene === 'garage') list.push(...garageButtons());
   return list;
 }
 function buttonAt(x, y) {
   if (scene === 'figures') return null;
-  for (const b of buttons()) if (Math.hypot(x - b.x, y - b.y) < 32) return b.code;
+  for (const b of buttons()) if (Math.abs(x - b.x) < b.w / 2 && Math.abs(y - b.y) < b.h / 2) return b.code;
   return null;
 }
 
@@ -391,10 +497,12 @@ function buildNextChunk() {
   // the tail sample needs one more point ahead to close its segment; the next chunk provides it
   if (start > 0) buildChunkMesh(start - 1, road.n - 1); else buildChunkMesh(0, road.n - 1);
   placeBestMark(start, road.n - 1);
+  placeOrbs(start, road.n - 1, chunks[chunks.length - 1].group);
 }
 function ensureRoad() {
   const ci = state.car.i;
   while (road.n - ci < tune.view_ahead) buildNextChunk();
+  orbs = orbs.filter(o => o.i >= ci - 90);
   for (let k = chunks.length - 1; k >= 0; k--) {
     if (chunks[k].end < ci - 90) { world.remove(chunks[k].group); chunks[k].geo.dispose(); chunks.splice(k, 1); }
   }
@@ -493,23 +601,50 @@ function extrude(pts, depth, bevel) {
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, steps: 1 });
   g.translate(0, 0, -depth / 2); g.rotateY(-Math.PI / 2); return g; // profile x becomes forward (+z)
 }
-/** A low-slung coupe with a spoiler: coral body, plum glass, cream side stripe. */
-function makeCar() {
+/** The four cars, each with its own outline: a coupe with a wing, an open roadster, a long GT
+ *  fastback, and a tall rally hatch with a light bar. paint is the body colour. */
+function makeCar(type = 'coupe', paint = PAL.car) {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  body.add(new THREE.Mesh(extrude([[-2.0, 0.28], [1.95, 0.28], [2.1, 0.42], [2.04, 0.62], [1.1, 0.8], [-1.5, 0.84], [-2.06, 0.8], [-2.12, 0.42]], 1.66, 0.07), lam(PAL.car)));
-  body.add(new THREE.Mesh(extrude([[1.05, 0.78], [0.25, 1.22], [-0.85, 1.24], [-1.58, 0.82]], 1.36, 0.05), lam(PAL.cabin)));
-  for (const sx of [-1, 1]) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 3.3), lam(PAL.line)); st.position.set(sx * 0.91, 0.52, 0); body.add(st);
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.08), lam(PAL.light, { emissive: 0xfff0c8, emissiveIntensity: 0.6 })); hl.position.set(sx * 0.55, 0.56, 2.12); body.add(hl);
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.08), lam(PAL.tail, { emissive: 0xff4d5e, emissiveIntensity: 0.5 })); tl.position.set(sx * 0.58, 0.64, -2.16); body.add(tl);
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.12), lam(PAL.cabin)); post.position.set(sx * 0.55, 0.95, -1.9); body.add(post);
+  const light = paint === 0xf2ede6 || paint === 0xffcf6b, stripe = light ? PAL.cabin : PAL.line;
+  const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); body.add(m); return m; };
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  let wheels = [[0.86, 1.3], [0.86, -1.3]], wr = 0.37, len = 2.1;
+  if (type === 'roadster') { // low and open: a windscreen, two headrests, no roof
+    add(extrude([[-1.9, 0.26], [1.9, 0.26], [2.02, 0.4], [1.96, 0.56], [0.9, 0.68], [-1.7, 0.7], [-1.98, 0.64], [-2.02, 0.4]], 1.66, 0.07), lam(paint));
+    add(box(1.4, 0.08, 1.3), lam(PAL.cabin), 0, 0.72, -0.35);
+    const ws = add(box(1.42, 0.42, 0.06), lam(PAL.cabin), 0, 0.9, 0.5); ws.rotation.x = -0.55;
+    for (const sx of [-1, 1]) add(box(0.42, 0.34, 0.26), lam(paint), sx * 0.36, 0.86, -0.85);
+    len = 2.02; wheels = [[0.86, 1.25], [0.86, -1.25]];
+  } else if (type === 'gt') { // long hood, fastback, hood vents, no wing
+    add(extrude([[-2.3, 0.28], [2.25, 0.28], [2.4, 0.4], [2.32, 0.58], [1.0, 0.74], [-2.0, 0.8], [-2.38, 0.74], [-2.42, 0.4]], 1.78, 0.07), lam(paint));
+    add(extrude([[0.9, 0.72], [0.05, 1.12], [-0.9, 1.12], [-2.05, 0.78]], 1.42, 0.05), lam(PAL.cabin));
+    for (const sx of [-1, 1]) add(box(0.28, 0.03, 0.7), lam(PAL.cabin), sx * 0.35, 0.72, 1.6);
+    add(box(1.6, 0.08, 0.2), lam(paint), 0, 0.84, -2.3);
+    len = 2.42; wr = 0.4; wheels = [[0.9, 1.5], [0.9, -1.5]];
+  } else if (type === 'rally') { // short and tall, roof light bar, mud flaps, roof wing
+    add(extrude([[-1.75, 0.32], [1.75, 0.32], [1.88, 0.48], [1.84, 0.7], [1.0, 0.86], [-1.7, 0.9], [-1.82, 0.84], [-1.86, 0.48]], 1.7, 0.07), lam(paint));
+    add(extrude([[0.95, 0.84], [0.45, 1.35], [-1.6, 1.38], [-1.72, 0.88]], 1.5, 0.05), lam(PAL.cabin));
+    add(box(1.2, 0.12, 0.2), lam(PAL.cabin), 0, 1.5, 0.2);
+    for (let k = 0; k < 4; k++) add(box(0.2, 0.14, 0.06), lam(PAL.light, { emissive: 0xfff0c8, emissiveIntensity: 0.8 }), -0.45 + k * 0.3, 1.5, 0.32);
+    add(box(1.5, 0.05, 0.32), lam(paint), 0, 1.44, -1.62);
+    for (const sx of [-1, 1]) add(box(0.32, 0.3, 0.04), lam(PAL.tyre), sx * 0.86, 0.3, -1.62);
+    len = 1.88; wr = 0.4; wheels = [[0.88, 1.15], [0.88, -1.15]];
+  } else { // coupe: low-slung, with a wing
+    add(extrude([[-2.0, 0.28], [1.95, 0.28], [2.1, 0.42], [2.04, 0.62], [1.1, 0.8], [-1.5, 0.84], [-2.06, 0.8], [-2.12, 0.42]], 1.66, 0.07), lam(paint));
+    add(extrude([[1.05, 0.78], [0.25, 1.22], [-0.85, 1.24], [-1.58, 0.82]], 1.36, 0.05), lam(PAL.cabin));
+    for (const sx of [-1, 1]) add(box(0.08, 0.22, 0.12), lam(PAL.cabin), sx * 0.55, 0.95, -1.9);
+    add(box(1.75, 0.06, 0.38), lam(PAL.cabin), 0, 1.08, -1.95);
   }
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.06, 0.38), lam(PAL.cabin)); wing.position.set(0, 1.08, -1.95); body.add(wing);
-  const wgeo = new THREE.CylinderGeometry(0.37, 0.37, 0.32, 10); wgeo.rotateZ(Math.PI / 2);
-  const wmat = lam(PAL.tyre), hub = lam(0xcfc7e0), hgeo = new THREE.CylinderGeometry(0.17, 0.17, 0.34, 6); hgeo.rotateZ(Math.PI / 2);
-  for (const [x, z] of [[-0.86, 1.3], [0.86, 1.3], [-0.86, -1.3], [0.86, -1.3]]) {
-    const w = new THREE.Mesh(wgeo, wmat); w.position.set(x, 0.37, z); g.add(w);
-    const hb = new THREE.Mesh(hgeo, hub); hb.position.set(x * 1.01, 0.37, z); g.add(hb);
+  for (const sx of [-1, 1]) {
+    add(box(0.03, 0.09, len * 1.5), lam(stripe), sx * 0.9, 0.52, 0);
+    add(box(0.42, 0.13, 0.08), lam(PAL.light, { emissive: 0xfff0c8, emissiveIntensity: 0.6 }), sx * 0.55, 0.56, len + 0.02);
+    add(box(0.46, 0.12, 0.08), lam(PAL.tail, { emissive: 0xff4d5e, emissiveIntensity: 0.5 }), sx * 0.58, 0.64, -len - 0.04);
+  }
+  const wgeo = new THREE.CylinderGeometry(wr, wr, 0.32, 10); wgeo.rotateZ(Math.PI / 2);
+  const wmat = lam(PAL.tyre), hub = lam(0xcfc7e0), hgeo = new THREE.CylinderGeometry(wr * 0.46, wr * 0.46, 0.34, 6); hgeo.rotateZ(Math.PI / 2);
+  for (const [ax, z] of wheels) for (const sx of [-1, 1]) {
+    const w = new THREE.Mesh(wgeo, wmat); w.position.set(sx * ax, wr, z); g.add(w);
+    const hb = new THREE.Mesh(hgeo, hub); hb.position.set(sx * ax * 1.01, wr, z); g.add(hb);
   }
   g.userData.body = body; g.rotation.order = 'YXZ';
   return g;
@@ -525,7 +660,8 @@ function makeCloud() { // a soft layered cluster, wider than tall
   }
   return g;
 }
-const car = makeCar(); world.add(car);
+let car = makeCar(save.eq.car, findItem('paint', save.eq.paint).hex); world.add(car);
+function rebuildCar() { world.remove(car); car = makeCar(save.eq.car, findItem('paint', save.eq.paint).hex); world.add(car); }
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: 0x2b2440, transparent: true, opacity: 0.28, depthWrite: false }));
 shadow.geometry.rotateX(-Math.PI / 2); world.add(shadow);
 const clouds = []; for (let k = 0; k < 40; k++) { const c = makeCloud(); world.add(c); clouds.push({ g: c, drift: 0 }); }
@@ -564,16 +700,51 @@ function puff(x, y, z, color, s0, s1, life, a, vy = 0.8) {
   p.vx = (vrng() - 0.5) * 0.8; p.vy = vy; p.vz = (vrng() - 0.5) * 0.8; p.m.rotation.set(vrng() * 3, vrng() * 3, 0); p.m.visible = true;
 }
 
+// ---- Light orbs: on each bend's inside line, deepest at its middle ----------------------------
+const orbGeo = new THREE.OctahedronGeometry(0.5, 0);
+const orbMat = new THREE.MeshLambertMaterial({ color: 0xfff4c8, emissive: 0xffd98a, emissiveIntensity: 0.85, flatShading: true });
+const ringGeo = new THREE.TorusGeometry(0.85, 0.05, 4, 18);
+const ringMat = new THREE.MeshBasicMaterial({ color: 0x8fe0c4, transparent: true, opacity: 0.8 });
+function makeOrb() {
+  const o = new THREE.Group(); o.add(new THREE.Mesh(orbGeo, orbMat));
+  const rg = new THREE.Mesh(ringGeo, ringMat); rg.rotation.x = Math.PI / 2; o.add(rg); return o;
+}
+let orbs = [];
+function placeOrbs(a, b, group) {
+  for (const arc of road.arcs) {
+    if (arc.i < a || arc.i >= b) continue;
+    let j = arc.i; while (j < road.n && Math.sign(road.k[j]) === arc.dir) j++;
+    const L = j - arc.i, count = clamp(Math.round(L / tune.orb_spacing), 2, 6);
+    for (let m = 1; m <= count; m++) {
+      const f = m / (count + 1), i = arc.i + Math.round(L * f);
+      const off = arc.dir * road.w[i] / 2 * tune.orb_inside * Math.sin(Math.PI * f); // toward the inside of the bend
+      const x = road.x[i] + Math.cos(road.h[i]) * off, z = road.z[i] - Math.sin(road.h[i]) * off, y = road.y[i] + 1.1;
+      const o = makeOrb(); o.position.set(x, y, z); group.add(o);
+      orbs.push({ g: o, i, x, y, z, taken: false, ph: i * 0.37 });
+    }
+  }
+}
+function collectOrb(o) {
+  const c = state.car; o.taken = true; o.g.visible = false;
+  state.orbsRun++; save.orbs++; persist();
+  state.driftScore += tune.orb_points * state.chain.mult;
+  state.orbStreak = state.t - state.orbT < 1.2 ? state.orbStreak + 1 : 0; state.orbT = state.t;
+  tone(784 * PENTA[state.orbStreak % 5] * (state.orbStreak >= 5 ? 2 : 1), 0.22, 'sine', tune.chime_volume * 0.7);
+  for (let k = 0; k < 5; k++) puff(o.x, o.y, o.z, COMBO_COLS[1], 0.25, 0.05, 0.5, 0.95, 2.5);
+  progress('orbs', 1);
+}
+
 // ---- Scenes ---------------------------------------------------------------------------------
 let scene, state, best = loadBest(), bestDist = loadNum('skydrift.bestDist');
 const cam = { h: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), ppos: new THREE.Vector3(), plook: new THREE.Vector3() };
 function reset() {
   seed = Number(params.get('seed')) || CONFIG.seed; vseed = 7;
-  for (const c of chunks) { world.remove(c.group); c.geo.dispose(); } chunks = [];
+  for (const c of chunks) { world.remove(c.group); c.geo.dispose(); } chunks = []; orbs = [];
   newRoad();
   state = {
     t: 0, score: 0, banked: 0, gained: '', needRelease: true, hint: 0, hintT: 0, drifts: 0, newBest: false, overT: 0,
     perfects: 0, passedBest: false, driftScore: 0, bestCombo: 1, guided: 0, lives: tune.lives, flash: 0,
+    orbsRun: 0, orbStreak: 0, orbT: -9, falls: 0, phase: '',
     car: { x: 0, y: 0, z: 0, h: 0, i: 2, s: 2, v: tune.car_speed_start, turn: 0, slip: 0, dir: 1, holdT: 0, bendT: 0, holding: false, alive: true,
       vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, fallT: 0, spin: [0, 0, 0], edge: false, prev: null, yaw: 0, lat: 0 },
     chain: { active: false, time: 0, mult: 1, pts: 0, grace: 0, drifts: 0 },
@@ -586,6 +757,7 @@ function reset() {
   for (const p of smoke) { p.m.visible = false; p.life = p.max; }
   clouds.forEach((cl, k) => placeCloud(cl, Math.floor(k / clouds.length * 300) - 20));
   cam.h = c.h; stepCamera(1, true); stepCamera(1, true);
+  sceneryKey = ''; applyScenery(0); applyTrail(); ensureDaily();
 }
 function placeCloud(cl, i) { // around the road ahead, mostly far below it, a few high to the side
   i = clamp(i, 0, road.n - 1);
@@ -629,7 +801,7 @@ function stepCar(dt, side) {
   if (c.holding && (!holding || side !== c.dir)) { // release (or a switch to the other side): the car grips
     ch.grace = tune.chain_grace;
     if (c.bendT > 0.25) { // a real drift through a bend, not a correction tap
-      state.drifts++; state.guided++;
+      state.drifts++; state.guided++; progress('drifts', 1);
       if (state.hint === 0) state.hint = 1;
       const ahead = Math.min(road.n - 1, c.i + 2), err = Math.abs(wrapA(road.h[ahead] - c.h));
       const exiting = Math.sign(road.k[ahead]) !== c.dir;
@@ -647,7 +819,10 @@ function stepCar(dt, side) {
   const target = holding ? c.dir * tune.drift_turn : 0;
   c.turn += (target - c.turn) * Math.min(1, dt * (holding ? tune.turn_in : tune.turn_out));
   c.h += c.turn * dt;
-  if (!holding) { // grip lines a nearly straight car up with the road
+  c.releaseT = holding ? 0 : (c.releaseT || 0) + dt;
+  // grip lines a nearly straight car up with the road, on the links between bends and just after a
+  // release; inside a bend it never steers for you: no drift, no turn
+  if (!holding && (road.k[c.i] === 0 || c.releaseT < tune.assist_time)) {
     const err = wrapA(road.h[c.i] - c.h);
     if (Math.abs(err) < tune.assist_window) c.h += clamp(err, -tune.assist_rate * dt, tune.assist_rate * dt);
   }
@@ -673,7 +848,7 @@ function stepCar(dt, side) {
     const rate = (inBend ? 1 : tune.off_corner_rate) * (c.edge ? tune.edge_bonus : 1);
     ch.time += dt * rate;
     const m = Math.min(tune.combo_cap, 1 + Math.floor(ch.time / tune.combo_step));
-    if (m > ch.mult) { ch.mult = m; chime(m); popup(`x${m}`, cssColor(comboColor(m)), c.x, c.y + 2.2, c.z); }
+    if (m > ch.mult) { ch.mult = m; chime(m); popup(`x${m}`, cssColor(comboColor(m)), c.x, c.y + 2.2, c.z); progress('combo', m); }
     const gain = tune.drift_points * ch.mult * dt * rate;
     ch.pts += gain; state.driftScore += gain;
     state.bestCombo = Math.max(state.bestCombo, ch.mult);
@@ -681,6 +856,12 @@ function stepCar(dt, side) {
     ch.grace -= dt;
     if (ch.grace <= 0) endChain();
   }
+  for (const o of orbs) {
+    if (o.taken || o.i < c.i - 4 || o.i > c.i + 6) continue;
+    const dx = o.x - c.x, dy = o.y - 1.1 - c.y, dz = o.z - c.z;
+    if (dx * dx + dy * dy + dz * dz < tune.orb_radius * tune.orb_radius) collectOrb(o);
+  }
+  if (stepCount % 30 === 0) { progress('distance', Math.floor(c.s)); if (!state.falls) progress('clean', Math.floor(c.s)); }
   state.score = Math.floor(c.s * tune.distance_points + state.driftScore);
   if (!state.passedBest && bestDist >= 60 && c.s > bestDist) { state.passedBest = true; popup('Rekor mesafe geçildi!', '#ffd98a', c.x, c.y + 2, c.z, true); bankSound(9); }
   if (Math.abs(c.lat) > hw + tune.fall_margin) fall();
@@ -688,7 +869,7 @@ function stepCar(dt, side) {
 /** A release that leaves the car lined up with the bend's exit: one combo step at once. */
 function perfect() {
   const c = state.car, ch = state.chain;
-  state.perfects++;
+  state.perfects++; progress('perfect', 1);
   ch.time = (Math.floor(ch.time / tune.combo_step) + tune.perfect_steps) * tune.combo_step + 0.001;
   const m = Math.min(tune.combo_cap, 1 + Math.floor(ch.time / tune.combo_step));
   if (m > ch.mult) ch.mult = m;
@@ -705,7 +886,7 @@ function fall() {
   c.vx = Math.sin(c.h) * c.v * 0.75; c.vz = Math.cos(c.h) * c.v * 0.75; c.vy = 2.5;
   c.spin = [c.dir * 2.2, 1.6 + rng() * 1.5, (rng() - 0.5) * 3];
   endChain(true); c.holding = false; c.edge = false; c.fallI = c.i;
-  state.lives--;
+  state.lives--; state.falls++;
   fallSound(); events.push({ type: 'fall', s: Math.round(c.s), score: state.score, lives: state.lives });
 }
 /** Back on the road a little past where it fell, on the next stretch between bends (never mid-bend),
@@ -728,6 +909,7 @@ function gameOver() {
   if (state.newBest) { best = state.score; saveBest(best); }
   if (state.car.s > bestDist) { bestDist = Math.floor(state.car.s); saveNum('skydrift.bestDist', bestDist); }
   state.gained = state.newBest ? 'Yeni rekor!' : 'Düştün';
+  persist();
 }
 function stepCamera(dt, snap = false) {
   const c = state.car;
@@ -780,6 +962,7 @@ function stepFx(dt) {
     p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
     p.m.scale.setScalar(lerp(p.s0, p.s1, t)); p.m.material.opacity = p.a * (1 - t);
   }
+  for (const o of orbs) if (!o.taken) { o.g.rotation.y = state.t * 2 + o.ph; o.g.children[0].position.y = Math.sin(state.t * 3 + o.ph) * 0.15; }
   for (const p of state.popups) p.t += dt;
   state.popups = state.popups.filter(p => p.t < p.life);
 }
@@ -815,6 +998,24 @@ function drawPads() {
     ctx.globalAlpha = 1;
   }
 }
+/** A drawn light orb: a butter diamond with an ink edge, the currency's icon. */
+function drawOrbIcon(x, y, r) {
+  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.8, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.8, y); ctx.closePath();
+  ctx.fillStyle = '#ffd98a'; ctx.fill(); ctx.strokeStyle = PAL.ink; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - r * 0.8, y); ctx.lineTo(x + r * 0.8, y); ctx.globalAlpha = 0.35; ctx.stroke(); ctx.globalAlpha = 1;
+}
+/** A drawn tick in a circle, for a finished mission; an empty ring when not yet. */
+function drawCheck(x, y, done) {
+  ctx.beginPath(); ctx.arc(x, y, 13, 0, 6.283);
+  if (done) { ctx.fillStyle = '#8fe0c4'; ctx.fill(); ctx.strokeStyle = PAL.ink; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x - 1, y + 5); ctx.lineTo(x + 7, y - 5); ctx.stroke(); }
+  else { ctx.strokeStyle = 'rgba(59,53,80,0.45)'; ctx.lineWidth = 2.5; ctx.stroke(); }
+}
+/** A round button with a drawn chevron pointing left (d = -1) or right (d = 1). */
+function arrowButton(x, y, d, fill = PAL.paper) {
+  pill(x, y, 56, 56, fill); ctx.strokeStyle = PAL.ink; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x - d * 6, y - 12); ctx.lineTo(x + d * 7, y); ctx.lineTo(x - d * 6, y + 12); ctx.stroke();
+}
 /** A drawn heart: coral when the life is left, an outline when it is spent. */
 function drawHeart(x, y, full) {
   pill(x, y, 44, 44, PAL.paper);
@@ -825,6 +1026,7 @@ function drawHeart(x, y, full) {
 }
 function drawButtons() {
   for (const b of buttons()) {
+    if (!b.round) continue;
     pill(b.x, b.y, 56, 56, PAL.paper); ctx.fillStyle = PAL.ink; ctx.strokeStyle = PAL.ink; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
     if (b.code === 'KeyP') {
       if (scene === 'pause') { ctx.beginPath(); ctx.moveTo(b.x - 7, b.y - 11); ctx.lineTo(b.x + 11, b.y); ctx.lineTo(b.x - 7, b.y + 11); ctx.closePath(); ctx.fill(); }
@@ -860,12 +1062,14 @@ function drawHud() {
     const [x, y, vis] = toScreen(p.x, p.y, p.z); if (!vis) continue;
     const t = p.t / p.life, size = p.big ? 38 : 28;
     ctx.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
-    const yy = clamp(y - 40 - t * 50, 230, H - 140), w = textWidth(p.text, size, 700) + 34, xx = clamp(x, w / 2 + 10, W - w / 2 - 10);
+    const yy = clamp(y - 40 - t * 50, 230, H - 200), w = textWidth(p.text, size, 700) + 34, xx = clamp(x, w / 2 + 10, W - w / 2 - 10);
     pill(xx, yy, w, size + 18, p.color); text(p.text, xx, yy + 1, size, PAL.ink, 'center', 700);
     ctx.globalAlpha = 1;
   }
   const c = s.car;
   for (let k = 0; k < tune.lives; k++) drawHeart(44 + k * 50, 52, k < s.lives);
+  const oc = String(s.orbsRun), ow = textWidth(oc, 24, 700) + 66;
+  pill(22 + ow / 2, 106, ow, 44, PAL.paper); drawOrbIcon(46, 106, 12); text(oc, 66, 107, 24, PAL.ink, 'left', 700);
   if (s.flash > 0) { ctx.fillStyle = `rgba(255,250,246,${s.flash * 0.7})`; ctx.fillRect(0, 0, W, H); }
   if (scene === 'play') drawPads();
   let hint = '';
@@ -887,7 +1091,7 @@ const scenes = {
     update(dt) { state.t += dt; },
     draw() {
       if (!figs) buildFigures();
-      figs.car.rotation.y = 0.6 + state.t * 0.3;
+      figs.cars.forEach((c, k) => { c.rotation.y = 0.6 + k * 0.4 + state.t * 0.3; });
       renderer.render(figs.scene, figs.cam);
       ctx.clearRect(0, 0, W, H);
       text('Sky Drift: figürler', W / 2, 48, 30, PAL.ink, 'center', 700);
@@ -901,21 +1105,54 @@ const scenes = {
   title: {
     update(dt) {
       state.t += dt; stepCamera(dt); stepFx(dt);
+      if (pressed('KeyG')) { openGarage(); return; }
       if (tapInput()) { reset(); scene = 'play'; state.needRelease = true; }
     },
     draw() {
       renderWorld(); ctx.clearRect(0, 0, W, H);
-      const cy = H * 0.3;
-      panel(W / 2, cy + 110, Math.min(W - 40, 600), 400);
-      text(TITLE, W / 2, cy, 104, PAL.ink, 'center', 800);
-      text('gökyüzünde sonsuz drift', W / 2, cy + 74, 28, PAL.inkSoft, 'center', 600);
-      CONTROLS.forEach((c, i) => text(c, W / 2, cy + 150 + i * 44, 24, PAL.ink, 'center', 600));
+      const L = titleLayout(), top = L.top;
+      panel(W / 2, top + 118, L.pw, 246);
+      text(TITLE, W / 2, top + 60, 92, PAL.ink, 'center', 800);
+      text(best > 0 ? `gökyüzünde sonsuz drift  ·  en iyi ${best}` : 'gökyüzünde sonsuz drift', W / 2, top + 126, 24, PAL.inkSoft, 'center', 600);
+      CONTROLS.forEach((c, i) => text(c, W / 2, top + 170 + i * 32, 20, PAL.ink, 'center', 600));
+      // the day's three missions
+      const my = L.missions, x0 = W / 2 - L.pw / 2;
+      panel(W / 2, my + 109, L.pw, 218);
+      text('Günlük görevler', x0 + 28, my + 30, 22, PAL.ink, 'left', 800);
+      (save.day ? save.day.list : []).forEach((m, k) => {
+        const y = my + 76 + k * 50;
+        drawCheck(x0 + 40, y, m.done);
+        text(missionDef(m.type).text(m.target), x0 + 66, y + 1, 20, m.done ? PAL.inkSoft : PAL.ink, 'left', 600);
+        const rw = `+${m.reward}`; text(rw, x0 + L.pw - 28, y + 1, 20, PAL.ink, 'right', 700); drawOrbIcon(x0 + L.pw - 40 - textWidth(rw, 20, 700), y, 10);
+        if (!m.done) text(`${Math.min(m.progress, m.target)}/${m.target}`, x0 + L.pw - 96 - textWidth(rw, 20, 700), y + 1, 18, PAL.inkSoft, 'right', 600);
+      });
+      // the garage, with the wallet
+      const gb = L.garage, wl = String(save.orbs);
+      pill(gb.x, gb.y, gb.w, gb.h, 'rgba(255,250,246,0.95)');
+      text('Garaj', gb.x - 34, gb.y + 1, 26, PAL.ink, 'center', 800);
+      drawOrbIcon(gb.x + 30, gb.y, 12); text(wl, gb.x + 48, gb.y + 1, 24, PAL.ink, 'left', 700);
       const pulse = 0.95 + 0.05 * Math.sin(state.t * 4), msg = 'Dokun ya da ← →: başla';
-      ctx.globalAlpha = pulse; pill(W / 2, H - 92, textWidth(msg, 30, 700) + 70, 66, 'rgba(59,53,80,0.88)');
-      text(msg, W / 2, H - 91, 30, PAL.cream, 'center', 700); ctx.globalAlpha = 1;
-      if (best > 0) text(`En iyi ${best}`, W / 2, H - 160, 24, PAL.ink, 'center', 700);
+      ctx.globalAlpha = pulse; pill(W / 2, L.startY, textWidth(msg, 30, 700) + 70, 62, 'rgba(59,53,80,0.88)');
+      text(msg, W / 2, L.startY + 1, 30, PAL.cream, 'center', 700); ctx.globalAlpha = 1;
       drawButtons();
     },
+  },
+  garage: {
+    update(dt) {
+      state.t += dt;
+      if (pressed('Escape') || pressed('KeyG') || pressed('Backspace')) { scene = 'title'; state.needRelease = true; return; }
+      if (pressed('ArrowUp')) garage.row = (garage.row + 2) % 3;
+      if (pressed('ArrowDown')) garage.row = (garage.row + 1) % 3;
+      for (let k = 0; k < 3; k++) {
+        if (pressed('GL' + k)) { garage.row = k; cycleItem(k, -1); }
+        if (pressed('GR' + k)) { garage.row = k; cycleItem(k, 1); }
+        if (pressed('GB' + k)) { garage.row = k; buyOrEquip(k); }
+      }
+      if (pressed('ArrowLeft')) cycleItem(garage.row, -1);
+      if (pressed('ArrowRight')) cycleItem(garage.row, 1);
+      if (pressed('Enter') || pressed('Space')) buyOrEquip(garage.row);
+    },
+    draw() { drawGarage(); },
   },
   play: {
     update(dt) {
@@ -924,6 +1161,7 @@ const scenes = {
       const side = holdSide();
       if (state.needRelease && !side) state.needRelease = false;
       stepCar(dt, !state.needRelease && state.car.alive ? side : 0);
+      applyScenery(state.car.s);
       if (state.car.alive) ensureRoad();
       stepCamera(dt); stepFx(dt); updateLoops();
     },
@@ -945,26 +1183,128 @@ const scenes = {
     update(dt) {
       state.t += dt; state.overT += dt;
       stepCar(dt, 0); stepCamera(dt); stepFx(dt); updateLoops();
+      if (state.overT > tune.restart_delay && pressed('KeyT')) { reset(); scene = 'title'; return; }
       if (state.overT > tune.restart_delay && (tapInput() || pressed('KeyR'))) { reset(); scene = 'play'; state.needRelease = true; }
     },
     draw() {
       renderWorld(); ctx.clearRect(0, 0, W, H);
-      const cy = H / 2 - 10, pw = Math.min(W - 40, 520);
-      panel(W / 2, cy, pw, 330);
-      text(state.gained, W / 2, cy - 112, 44, state.newBest ? '#d9534f' : PAL.ink, 'center', 800);
-      textTab(String(state.score), W / 2, cy - 30, 84, PAL.ink, 800);
-      text(`En iyi ${best}`, W / 2, cy + 40, 26, PAL.inkSoft, 'center', 700);
+      const L = overLayout(), cy = L.cy;
+      panel(W / 2, cy, L.pw, 380);
+      text(state.gained, W / 2, cy - 136, 44, state.newBest ? '#d9534f' : PAL.ink, 'center', 800);
+      textTab(String(state.score), W / 2, cy - 56, 84, PAL.ink, 800);
+      text(`En iyi ${best}`, W / 2, cy + 12, 26, PAL.inkSoft, 'center', 700);
       const toBest = best - state.score;
       text(state.newBest ? `${Math.floor(state.car.s)} m  ·  en iyi combo x${state.bestCombo}  ·  ${state.perfects} kusursuz`
-        : `Rekora ${toBest} kaldı  ·  en iyi combo x${state.bestCombo}  ·  ${state.perfects} kusursuz`, W / 2, cy + 80, 22, PAL.inkSoft, 'center', 600);
+        : `Rekora ${toBest} kaldı  ·  en iyi combo x${state.bestCombo}  ·  ${state.perfects} kusursuz`, W / 2, cy + 52, 22, PAL.inkSoft, 'center', 600);
+      const ol = `+${state.orbsRun} ışık  ·  toplam ${save.orbs}`, olw = textWidth(ol, 22, 700);
+      drawOrbIcon(W / 2 - olw / 2 - 18, cy + 92, 11); text(ol, W / 2 + 4, cy + 93, 22, PAL.ink, 'center', 700);
       if (state.overT > tune.restart_delay) {
         const msg = 'Dokun: tekrar';
-        pill(W / 2, cy + 134, textWidth(msg, 26, 700) + 56, 54, 'rgba(59,53,80,0.88)'); text(msg, W / 2, cy + 135, 26, PAL.cream, 'center', 700);
+        pill(L.retry.x, L.retry.y, L.retry.w, L.retry.h, 'rgba(59,53,80,0.88)'); text(msg, L.retry.x, L.retry.y + 1, 26, PAL.cream, 'center', 700);
+        pill(L.menu.x, L.menu.y, L.menu.w, L.menu.h, 'rgba(59,53,80,0.12)'); text('Menü', L.menu.x, L.menu.y + 1, 24, PAL.ink, 'center', 700);
       }
       drawButtons();
     },
   },
+
 };
+
+// ---- Layouts ----------------------------------------------------------------------------------
+function titleLayout() {
+  const pw = Math.min(W - 40, 640), top = Math.max(40, H * 0.08), missions = top + 262;
+  const startY = Math.max(missions + 338, H - 70);
+  return { pw, top, missions, startY, garage: { x: W / 2, y: missions + 266, w: 260, h: 60 } };
+}
+function overLayout() {
+  const pw = Math.min(W - 40, 540), cy = H / 2;
+  return { pw, cy, retry: { x: W / 2 - 66, y: cy + 150, w: 220, h: 54 }, menu: { x: W / 2 + 120, y: cy + 150, w: 130, h: 54 } };
+}
+
+// ---- The garage: browse, buy with orbs and pick a car, a paint and a trail --------------------
+const garage = { row: 0, sel: { car: 0, paint: 0, trail: 0 }, preview: null, built: '' };
+function openGarage() {
+  scene = 'garage'; garage.row = 0;
+  for (const c of CATS) garage.sel[c.key] = Math.max(0, c.list.findIndex(x => x.id === save.eq[c.key]));
+}
+function garageLayout() {
+  const rw = Math.min(W - 40, 780), x0 = W / 2 - rw / 2, y0 = Math.max(H * 0.58, H - 290);
+  return { rw, x0, rows: CATS.map((c, k) => y0 + k * 84) };
+}
+function garageButtons() {
+  const L = garageLayout(), list = [{ code: 'Escape', x: 92, y: 52, w: 150, h: 56 }];
+  L.rows.forEach((y, k) => list.push({ code: 'GL' + k, x: L.x0 + L.rw * 0.27, y, w: 64, h: 64 },
+    { code: 'GR' + k, x: L.x0 + L.rw * 0.67, y, w: 64, h: 64 }, { code: 'GB' + k, x: L.x0 + L.rw * 0.865, y, w: L.rw * 0.23, h: 56 }));
+  return list;
+}
+function cycleItem(k, d) {
+  const c = CATS[k]; garage.sel[c.key] = (garage.sel[c.key] + d + c.list.length) % c.list.length;
+  tone(660, 0.08, 'sine', tune.chime_volume * 0.5);
+}
+/** Buys the browsed item when it is affordable and not owned, then puts it on. */
+function buyOrEquip(k) {
+  const c = CATS[k], idx = garage.sel[c.key], item = c.list[idx];
+  if (!save.owned[c.key].includes(item.id)) {
+    const cost = itemCost(c.key, idx);
+    if (save.orbs < cost) { tone(196, 0.25, 'triangle', tune.chime_volume * 0.6); return; }
+    save.orbs -= cost; save.owned[c.key].push(item.id); bankSound(6);
+  } else tone(880, 0.12, 'sine', tune.chime_volume * 0.6);
+  save.eq[c.key] = item.id; persist(); applyTrail(); rebuildCar();
+}
+function buildGaragePreview() {
+  const sc = new THREE.Scene(); sc.background = skyTexture(); sc.fog = new THREE.Fog(PAL.fog, 40, 120);
+  sc.add(new THREE.HemisphereLight(0xfff1e8, 0xa898cf, 1.8));
+  const dl = new THREE.DirectionalLight(0xffe0c8, 1.8); dl.position.set(-6, 10, 6); sc.add(dl);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 2.2, 1.4, 10), lam(PAL.slabSide)); base.position.y = -0.7; sc.add(base);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 0.04, 10), lam(PAL.road)); top.position.y = 0.01; sc.add(top);
+  for (const [x, y, z, s] of [[-7, -3, -8, 2.4], [8, -4, -10, 3], [6, -6, 3, 2], [-9, -7, 2, 2.6]]) { const c = makeCloud(); c.position.set(x, y, z); c.scale.setScalar(s); sc.add(c); }
+  garage.preview = { scene: sc, cam: new THREE.PerspectiveCamera(40, 1, 0.3, 200), car: null };
+}
+function drawGarage() {
+  if (!garage.preview) buildGaragePreview();
+  const P = garage.preview, key = CARS[garage.sel.car].id + ':' + PAINTS[garage.sel.paint].id;
+  if (garage.built !== key) {
+    if (P.car) P.scene.remove(P.car);
+    P.car = makeCar(CARS[garage.sel.car].id, PAINTS[garage.sel.paint].hex); P.scene.add(P.car); garage.built = key;
+  }
+  P.car.rotation.y = state.t * 0.5;
+  const asp = camera.aspect, hf = 2 * Math.atan(Math.tan(20 * Math.PI / 180) * asp), d = Math.max(9, 3.6 / Math.tan(hf / 2));
+  P.cam.aspect = asp; P.cam.position.set(0, d * 0.42, d); P.cam.lookAt(0, -d * 0.11, 0); P.cam.updateProjectionMatrix();
+  renderer.render(P.scene, P.cam);
+  ctx.clearRect(0, 0, W, H);
+  // header: back, title, wallet
+  pill(92, 52, 150, 56, PAL.paper); arrowButtonGlyph(52, 52, -1); text('Geri', 104, 53, 24, PAL.ink, 'center', 700);
+  text('Garaj', W / 2, 54, 44, PAL.ink, 'center', 800);
+  const wl = String(save.orbs), ww = textWidth(wl, 24, 700) + 70;
+  pill(W - 100 - ww / 2, 52, ww, 52, PAL.paper); drawOrbIcon(W - 100 - ww + 28, 52, 12); text(wl, W - 100 - ww + 48, 53, 24, PAL.ink, 'left', 700);
+  const L = garageLayout();
+  rrect(L.x0 - 10, L.rows[0] - 52, L.rw + 20, L.rows[2] - L.rows[0] + 104, 28, 'rgba(255,250,246,0.93)');
+  CATS.forEach((c, k) => {
+    const y = L.rows[k], idx = garage.sel[c.key], item = c.list[idx], owned = save.owned[c.key].includes(item.id), on = save.eq[c.key] === item.id;
+    if (garage.row === k) rrect(L.x0, y - 40, L.rw, 80, 22, 'rgba(143,224,196,0.28)');
+    text(c.label, L.x0 + L.rw * 0.04, y + 1, 24, PAL.ink, 'left', 800);
+    arrowButton(L.x0 + L.rw * 0.27, y, -1); arrowButton(L.x0 + L.rw * 0.67, y, 1);
+    const nx = L.x0 + L.rw * 0.47;
+    if (c.key === 'paint') { ctx.beginPath(); ctx.arc(nx, y - 14, 10, 0, 6.283); ctx.fillStyle = '#' + item.hex.toString(16).padStart(6, '0'); ctx.fill(); ctx.strokeStyle = PAL.ink; ctx.lineWidth = 2; ctx.stroke(); }
+    if (c.key === 'trail') {
+      const gr = ctx.createLinearGradient(nx - 50, 0, nx + 50, 0); item.cols.forEach((h, j) => gr.addColorStop(j / 2, '#' + h.toString(16).padStart(6, '0')));
+      rrect(nx - 50, y - 22, 100, 12, 6, gr);
+    }
+    text(item.name, nx, c.key === 'car' ? y + 1 : y + 14, 22, PAL.ink, 'center', 700);
+    const bx = L.x0 + L.rw * 0.865, bw = L.rw * 0.23, cost = itemCost(c.key, idx);
+    if (on) { pill(bx, y, bw, 56, 'rgba(143,224,196,0.95)'); text('Seçili', bx, y + 1, 22, PAL.ink, 'center', 800); }
+    else if (owned) { pill(bx, y, bw, 56, 'rgba(59,53,80,0.88)'); text('Seç', bx, y + 1, 22, PAL.cream, 'center', 800); }
+    else {
+      const can = save.orbs >= cost, cs = String(cost), cw = textWidth(cs, 22, 800);
+      pill(bx, y, bw, 56, can ? 'rgba(255,217,138,0.95)' : 'rgba(59,53,80,0.12)');
+      drawOrbIcon(bx - cw / 2 - 8, y, 11); text(cs, bx + 10, y + 1, 22, can ? PAL.ink : PAL.inkSoft, 'center', 800);
+    }
+  });
+  drawButtons();
+}
+function arrowButtonGlyph(x, y, d) {
+  ctx.strokeStyle = PAL.ink; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x - d * 5, y - 10); ctx.lineTo(x + d * 6, y); ctx.lineTo(x - d * 5, y + 10); ctx.stroke();
+}
 
 // ---- The figures sheet --------------------------------------------------------------------------
 let figs = null;
@@ -974,7 +1314,7 @@ function buildFigures() {
   const dl = new THREE.DirectionalLight(0xffe0c8, 1.8); dl.position.set(-30, 60, 20); sc.add(dl);
   // a short road piece: straight, a bend with kerbs and chevrons, then a narrow bridge
   const R = { x: [], y: [], z: [], h: [], k: [], w: [], br: [], arcs: [] };
-  let x = -26, z = -4, h = Math.PI / 2;
+  let x = -26, z = -10, h = Math.PI / 2;
   for (let i = 0; i < 60; i++) {
     const bend = i >= 16 && i < 30, bridge = i >= 38;
     const k = bend ? -0.045 : 0;
@@ -983,16 +1323,18 @@ function buildFigures() {
     x += Math.sin(h + k / 2); z += Math.cos(h + k / 2); h += k;
   }
   buildChunkMesh(0, 59, R, sc, []);
-  const c = makeCar(); c.scale.setScalar(1.6); c.position.set(-18, 0, 26); sc.add(c);
+  const cars = CARS.map((cd, k) => { const c = makeCar(cd.id, PAINTS[k].hex); c.scale.setScalar(2); c.position.set(-30 + k * 15, 0, 30); sc.add(c); return c; });
+  const orb = makeOrb(); orb.scale.setScalar(2.4); orb.position.set(28, 2.5, 30); sc.add(orb);
   const sm = new THREE.Mesh(smokeGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, transparent: true, opacity: 0.8 }));
-  sm.scale.setScalar(3); sm.position.set(-3, 1.5, 26); sc.add(sm);
-  const cl = makeCloud(); cl.scale.setScalar(3.2); cl.position.set(14, 2, 26); sc.add(cl);
+  sm.scale.setScalar(3); sm.position.set(-30, 1.5, 12); sc.add(sm);
+  const cl = makeCloud(); cl.scale.setScalar(2.6); cl.position.set(30, 2, 14); sc.add(cl);
   const fc = new THREE.PerspectiveCamera(45, camera.aspect, 0.5, 500);
-  fc.position.set(0, 42, 62); fc.lookAt(0, -2, 8);
-  figs = { scene: sc, cam: fc, car: c, labels: [
-    { name: 'Araba', at: new THREE.Vector3(-18, -1, 33) },
-    { name: 'Drift dumanı', at: new THREE.Vector3(-3, -1, 33) },
-    { name: 'Bulut', at: new THREE.Vector3(14, -1, 33) },
+  fc.position.set(0, 40, 66); fc.lookAt(0, -2, 14);
+  figs = { scene: sc, cam: fc, car: { rotation: {} }, cars, labels: [
+    ...CARS.map((cd, k) => ({ name: cd.name, at: new THREE.Vector3(-30 + k * 15, -1, 38) })),
+    { name: 'Işık', at: new THREE.Vector3(28, -1, 38) },
+    { name: 'Drift dumanı', at: new THREE.Vector3(-30, -1, 18) },
+    { name: 'Bulut', at: new THREE.Vector3(30, -1, 19) },
     { name: 'Viraj oku ve bordür', at: new THREE.Vector3(-12, 2, -9) },
     { name: 'Dar köprü ve ayak', at: new THREE.Vector3(26, 2, 4) },
     { name: 'Yüzen yol', at: new THREE.Vector3(-26, -4, 1) },

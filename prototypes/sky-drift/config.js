@@ -19,6 +19,7 @@ window.CONFIG = {
   slip_max: { value: 0.55, min: 0, max: 1.2, step: 0.05 },         // rad the body swings past the travel direction (the drift look)
   slip_rate: { value: 6, min: 1, max: 20, step: 0.5 },             // 1/s how fast the body swings out and back
   assist_rate: { value: 0.9, min: 0, max: 2, step: 0.05 },         // rad/s grip that lines the car up with the road after release
+  assist_time: { value: 0.6, min: 0, max: 3, step: 0.05 },         // s after a release that the grip still helps inside a bend
   assist_window: { value: 0.8, min: 0, max: 1.5, step: 0.05 },     // rad: only an error smaller than this is helped
   car_half_width: { value: 0.95, min: 0.5, max: 1.5, step: 0.05 }, // m, for the edge bonus
   fall_margin: { value: 0.6, min: -0.5, max: 1, step: 0.05 },     // m the car's centre may pass the edge before it falls
@@ -60,6 +61,20 @@ window.CONFIG = {
   perfect_angle: { value: 0.08, min: 0.01, max: 0.3, step: 0.01 }, // rad: a release this close to the exit's direction is perfect
   perfect_steps: { value: 1, min: 0, max: 5, step: 1 },            // multiplier steps a perfect adds at once
   perfect_points: { value: 25, min: 0, max: 200, step: 5 },        // points a perfect adds, times the multiplier
+
+  // ---- Scenery: dawn, midday, sunset, night ----
+  phase_length: { value: 900, min: 200, max: 5000, step: 50 },     // m per phase of the sky
+  phase_blend: { value: 0.35, min: 0.05, max: 1, step: 0.05 },     // share of a phase spent blending into the next
+
+  // ---- Light orbs, garage, daily missions ----
+  orb_spacing: { value: 7, min: 3, max: 30, step: 1 },             // m of bend per orb (2 to 6 orbs a bend)
+  orb_inside: { value: 0.5, min: 0, max: 0.9, step: 0.05 },        // how far toward the inside edge the apex orb sits (share of half the width)
+  orb_radius: { value: 2.2, min: 0.5, max: 5, step: 0.1 },         // m from the car that picks an orb up
+  orb_points: { value: 15, min: 0, max: 200, step: 5 },            // points an orb adds, times the multiplier
+  car_price_step: { value: 130, min: 0, max: 2000, step: 10 },     // orbs: each car along the list costs this much more
+  paint_price_step: { value: 25, min: 0, max: 500, step: 5 },      // orbs per paint step
+  trail_price_step: { value: 70, min: 0, max: 1000, step: 5 },     // orbs per trail step
+  mission_reward: { value: 30, min: 0, max: 500, step: 5 },        // orbs for a small mission; medium x2, large x3
 
   // ---- Falling ----
   lives: { value: 3, min: 1, max: 9, step: 1 },                    // falls a run can take; each one drops you back on the road
